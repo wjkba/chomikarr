@@ -166,6 +166,43 @@ func TestHandlerUsesTMDBTitleForMovieSearch(t *testing.T) {
 	}
 }
 
+func TestHandlerUsesTMDBTitleForMovieSearchWithoutQuery(t *testing.T) {
+	searcher := &fakeSearcher{results: []chomikuj.Result{{Title: "Faraon", URL: "https://chomikuj.pl/file", Size: 123}}}
+	resolver := &fakeMovieResolver{movie: tmdb.Movie{Title: "Faraon", Year: "1966"}}
+	handler := NewHandlerWithMovieResolver("secret", searcher, resolver)
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api?t=movie&extended=1&cat=2000&tmdbid=101362&imdbid=0060623&apikey=secret", nil)
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, recorder.Code)
+	}
+	if resolver.tmdbID != "101362" || resolver.imdbID != "0060623" {
+		t.Fatalf("expected resolver ids, got %q/%q", resolver.tmdbID, resolver.imdbID)
+	}
+	if searcher.query != "Faraon" || searcher.year != "1966" {
+		t.Fatalf("expected localized search query/year, got %q/%q", searcher.query, searcher.year)
+	}
+}
+
+func TestHandlerDoesNotUseDefaultQueryWhenMovieIDPresent(t *testing.T) {
+	searcher := &fakeSearcher{results: []chomikuj.Result{{Title: "Empty fallback", URL: "https://chomikuj.pl/file", Size: 123}}}
+	resolver := &fakeMovieResolver{err: fmt.Errorf("tmdb unavailable")}
+	handler := NewHandlerWithMovieResolver("secret", searcher, resolver)
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api?t=movie&tmdbid=101362&apikey=secret", nil)
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, recorder.Code)
+	}
+	if searcher.query == "lektor" {
+		t.Fatalf("did not expect default query for movie id request")
+	}
+}
+
 func TestHandlerFallsBackToRawQueryWhenTMDBFails(t *testing.T) {
 	searcher := &fakeSearcher{results: []chomikuj.Result{{Title: "A Cure for Love", URL: "https://chomikuj.pl/file", Size: 123}}}
 	resolver := &fakeMovieResolver{err: fmt.Errorf("tmdb unavailable")}

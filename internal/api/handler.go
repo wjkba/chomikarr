@@ -52,11 +52,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleSearch(w http.ResponseWriter, r *http.Request) {
-	query := r.URL.Query().Get("q")
+	rawQuery := r.URL.Query().Get("q")
+	query := ""
 	year := r.URL.Query().Get("year")
 	tmdbID := r.URL.Query().Get("tmdbid")
 	imdbID := r.URL.Query().Get("imdbid")
-	if h.movieResolver != nil && (tmdbID != "" || imdbID != "") {
+	hasMovieID := tmdbID != "" || imdbID != ""
+	if h.movieResolver != nil && hasMovieID {
 		movie, err := h.movieResolver.ResolveMovie(r.Context(), tmdbID, imdbID)
 		if err == nil && movie.Title != "" {
 			query = movie.Title
@@ -65,7 +67,10 @@ func (h *Handler) handleSearch(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if query == "" && year == "" {
+	if query == "" && rawQuery != "" {
+		query = rawQuery
+	}
+	if query == "" && !hasMovieID {
 		query = "lektor"
 	}
 	if h.searcher == nil {
