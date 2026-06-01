@@ -66,12 +66,26 @@ func (c *Client) Login(ctx context.Context, login, password string) error {
 
 func (c *Client) Search(ctx context.Context, query, year string) ([]Result, error) {
 	searchQuery := strings.TrimSpace(strings.Join([]string{query, year}, " "))
-	searchURL := c.baseURL + "/action/SearchFiles?" + url.Values{"name": []string{searchQuery}}.Encode()
+	token, err := c.fetchSearchToken(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, searchURL, nil)
+	form := url.Values{}
+	form.Set("__RequestVerificationToken", token)
+	form.Set("IsGallery", "False")
+	form.Set("FileName", searchQuery)
+	form.Set("FileType", "video")
+	form.Set("SizeFrom", "0")
+	form.Set("SizeTo", "0")
+	form.Set("Extension", "")
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/action/SearchFiles", strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, fmt.Errorf("create search request: %w", err)
 	}
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Referer", c.baseURL+"/action/SearchFiles")
 	request.Header.Set("User-Agent", userAgent)
 
 	response, err := c.httpClient.Do(request)
@@ -87,6 +101,32 @@ func (c *Client) Search(ctx context.Context, query, year string) ([]Result, erro
 	return ParseSearchResults(response.Body, c.baseURL)
 }
 
+func (c *Client) fetchSearchToken(ctx context.Context) (string, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/action/SearchFiles", nil)
+	if err != nil {
+		return "", fmt.Errorf("create search form request: %w", err)
+	}
+	request.Header.Set("User-Agent", userAgent)
+
+	response, err := c.httpClient.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("send search form request: %w", err)
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		return "", fmt.Errorf("search form failed with status %d", response.StatusCode)
+	}
+
+	doc, err := goquery.NewDocumentFromReader(response.Body)
+	if err != nil {
+		return "", fmt.Errorf("parse search form HTML: %w", err)
+	}
+
+	token, _ := doc.Find(`input[name="__RequestVerificationToken"]`).First().Attr("value")
+	return token, nil
+}
+
 func ParseSearchResults(reader io.Reader, baseURL string) ([]Result, error) {
 	doc, err := goquery.NewDocumentFromReader(reader)
 	if err != nil {
@@ -95,16 +135,21 @@ func ParseSearchResults(reader io.Reader, baseURL string) ([]Result, error) {
 
 	seen := make(map[string]struct{})
 	results := make([]Result, 0)
-	doc.Find("a[href]").Each(func(_ int, link *goquery.Selection) {
+	doc.Find("#searchResultsContainer .fileItemContainer").Each(func(_ int, row *goquery.Selection) {
+		link := row.Find(".filename h3 a.downloadAction[href]").First()
+		if link.Length() == 0 {
+			link = row.Find(".fileActionsButtons a.downloadAction[href]").First()
+		}
+
 		href, _ := link.Attr("href")
 		if !looksLikeChomikujFileLink(href) {
 			return
 		}
 
-		title := strings.TrimSpace(link.Text())
+		title := cleanText(link.Text())
 		if title == "" {
 			title, _ = link.Attr("title")
-			title = strings.TrimSpace(title)
+			title = cleanText(title)
 		}
 		if title == "" {
 			return
@@ -117,7 +162,7 @@ func ParseSearchResults(reader io.Reader, baseURL string) ([]Result, error) {
 		seen[fullURL] = struct{}{}
 
 		size := int64(0)
-		for _, candidate := range []string{link.Parent().Text(), link.ParentsFiltered("li,div,tr").First().Text()} {
+		for _, candidate := range []string{row.Find(".fileinfo li span").First().Text(), row.Text()} {
 			if parsed, err := ParseSize(candidate); err == nil {
 				size = parsed
 				break
@@ -157,7 +202,12 @@ func looksLikeChomikujFileLink(href string) bool {
 	if href == "" || strings.HasPrefix(href, "#") || strings.HasPrefix(href, "javascript:") {
 		return false
 	}
-	return strings.Contains(href, "/") && !strings.Contains(href, "/action/")
+	return strings.Contains(href, "/") && strings.Contains(href, ",") && !strings.Contains(href, "/action/")
+}
+
+func cleanText(text string) string {
+	text = strings.Join(strings.Fields(text), " ")
+	return strings.ReplaceAll(text, " .", ".")
 }
 
 func absoluteURL(href, baseURL string) string {
