@@ -1,0 +1,38 @@
+package main
+
+import (
+	"log"
+	"net/http"
+	"os"
+	"time"
+)
+
+const defaultAddr = ":8080"
+
+func main() {
+	logger := log.New(os.Stdout, "chomikuj-torznab ", log.LstdFlags|log.LUTC|log.Lshortfile)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte("not found\n"))
+	})
+
+	server := &http.Server{
+		Addr:              defaultAddr,
+		Handler:           requestLogger(logger, mux),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+
+	logger.Printf("starting HTTP server on %s", defaultAddr)
+	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		logger.Fatalf("server failed: %v", err)
+	}
+}
+
+func requestLogger(logger *log.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		logger.Printf("%s %s", r.Method, r.URL.String())
+		next.ServeHTTP(w, r)
+	})
+}
