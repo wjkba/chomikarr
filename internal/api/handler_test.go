@@ -2,12 +2,16 @@ package api
 
 import (
 	"chomikuj-torznab/internal/chomikuj"
+	"chomikuj-torznab/internal/grab"
 	"chomikuj-torznab/internal/tmdb"
 	"chomikuj-torznab/internal/torznab"
 	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -124,7 +128,7 @@ func TestHandlerReturnsEmptySearchRSSWithoutQuery(t *testing.T) {
 }
 
 func TestHandlerReturnsSearchRSS(t *testing.T) {
-	handler := NewHandler("secret", &fakeSearcher{results: []chomikuj.Result{{Title: "Movie", URL: "https://chomikuj.pl/file", Size: 123}}})
+	handler := NewHandlerWithGrab("secret", &fakeSearcher{results: []chomikuj.Result{{Title: "Movie", URL: "https://chomikuj.pl/file", Size: 123}}}, nil, grab.NewStore(t.TempDir()), "http://chomikarr.local:8080")
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api?t=movie&q=Movie&year=2024&apikey=secret", nil)
 
@@ -134,7 +138,7 @@ func TestHandlerReturnsSearchRSS(t *testing.T) {
 		t.Fatalf("expected status %d, got %d", http.StatusOK, recorder.Code)
 	}
 	body := recorder.Body.String()
-	for _, expected := range []string{`<title>Movie DVD</title>`, `<pubDate>`, `length="123"`, `application/x-nzb`, `newznab:attr name="size" value="123"`} {
+	for _, expected := range []string{`<title>Movie DVD</title>`, `<pubDate>`, `length="123"`, `application/x-nzb`, `newznab:attr name="size" value="123"`, `http://chomikarr.local:8080/api?apikey=secret&amp;id=`, `&amp;t=get`} {
 		if !strings.Contains(body, expected) {
 			t.Fatalf("expected body to contain %q, got:\n%s", expected, body)
 		}
@@ -143,6 +147,51 @@ func TestHandlerReturnsSearchRSS(t *testing.T) {
 		if strings.Contains(body, unexpected) {
 			t.Fatalf("expected body not to contain %q, got:\n%s", unexpected, body)
 		}
+	}
+}
+
+func TestHandlerGetWritesCrawljobAndReturnsNZB(t *testing.T) {
+	outputDir := t.TempDir()
+	store := grab.NewStore(outputDir)
+	handler := NewHandlerWithGrab("secret", &fakeSearcher{results: []chomikuj.Result{{Title: "Movie", URL: "https://chomikuj.pl/file", Size: 123}}}, nil, store, "http://chomikarr.local:8080")
+	searchRecorder := httptest.NewRecorder()
+	searchRequest := httptest.NewRequest(http.MethodGet, "/api?t=movie&q=Movie&apikey=secret", nil)
+
+	handler.ServeHTTP(searchRecorder, searchRequest)
+
+	matches := regexp.MustCompile(`id=([a-f0-9]+)`).FindStringSubmatch(searchRecorder.Body.String())
+	if len(matches) != 2 {
+		t.Fatalf("expected grab id in RSS, got:\n%s", searchRecorder.Body.String())
+	}
+	grabRecorder := httptest.NewRecorder()
+	grabRequest := httptest.NewRequest(http.MethodGet, "/api?t=get&apikey=secret&id="+matches[1], nil)
+
+	handler.ServeHTTP(grabRecorder, grabRequest)
+
+	if grabRecorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, grabRecorder.Code, grabRecorder.Body.String())
+	}
+	if contentType := grabRecorder.Header().Get("Content-Type"); !strings.HasPrefix(contentType, "application/x-nzb") {
+		t.Fatalf("expected NZB content type, got %q", contentType)
+	}
+	for _, expected := range []string{`<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">`, `<file poster="chomikarr"`, `<segment bytes="123" number="1">`} {
+		if !strings.Contains(grabRecorder.Body.String(), expected) {
+			t.Fatalf("expected NZB to contain %q, got:\n%s", expected, grabRecorder.Body.String())
+		}
+	}
+	files, err := os.ReadDir(outputDir)
+	if err != nil {
+		t.Fatalf("read output dir: %v", err)
+	}
+	if len(files) != 1 {
+		t.Fatalf("expected one crawljob file, got %d", len(files))
+	}
+	content, err := os.ReadFile(filepath.Join(outputDir, files[0].Name()))
+	if err != nil {
+		t.Fatalf("read crawljob: %v", err)
+	}
+	if !strings.Contains(string(content), "text=https://chomikuj.pl/file") {
+		t.Fatalf("expected chomikuj URL in crawljob, got:\n%s", content)
 	}
 }
 

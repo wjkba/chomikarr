@@ -10,6 +10,8 @@ type Config struct {
 	ChomikujPass    string
 	ChomikujBaseURL string
 	TMDBAPIKey      string
+	PublicBaseURL   string
+	GrabOutputDir   string
 }
 
 func Load() Config {
@@ -22,6 +24,10 @@ func Load() Config {
 	if baseURL == "" {
 		baseURL = "https://chomikuj.pl"
 	}
+	grabOutputDir := os.Getenv("GRAB_OUTPUT_DIR")
+	if grabOutputDir == "" {
+		grabOutputDir = "/tmp/chomikarr-grabs"
+	}
 
 	return Config{
 		APIKey:          apiKey,
@@ -29,5 +35,7 @@ func Load() Config {
 		ChomikujPass:    os.Getenv("CHOMIKUJ_PASSWORD"),
 		ChomikujBaseURL: baseURL,
 		TMDBAPIKey:      os.Getenv("TMDB_API_KEY"),
+		PublicBaseURL:   os.Getenv("PUBLIC_BASE_URL"),
+		GrabOutputDir:   grabOutputDir,
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"chomikuj-torznab/internal/api"
 	"chomikuj-torznab/internal/chomikuj"
 	"chomikuj-torznab/internal/config"
+	"chomikuj-torznab/internal/grab"
 	"chomikuj-torznab/internal/tmdb"
 	"context"
 	"log"
@@ -30,7 +31,7 @@ func main() {
 	if cfg.TMDBAPIKey != "" {
 		movieResolver = tmdb.NewClient(cfg.TMDBAPIKey)
 	}
-	mux.Handle("/api", api.NewHandlerWithMovieResolver(cfg.APIKey, chomikujClient, movieResolver))
+	mux.Handle("/api", api.NewHandlerWithGrab(cfg.APIKey, chomikujClient, movieResolver, grab.NewStore(cfg.GrabOutputDir), cfg.PublicBaseURL))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte("not found\n"))

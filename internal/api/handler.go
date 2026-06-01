@@ -2,10 +2,13 @@ package api
 
 import (
 	"chomikuj-torznab/internal/chomikuj"
+	"chomikuj-torznab/internal/grab"
 	"chomikuj-torznab/internal/tmdb"
 	"chomikuj-torznab/internal/torznab"
 	"context"
 	"net/http"
+	"net/url"
+	"strings"
 )
 
 type Searcher interface {
@@ -20,6 +23,8 @@ type Handler struct {
 	apiKey        string
 	searcher      Searcher
 	movieResolver MovieResolver
+	grabStore     *grab.Store
+	publicBaseURL string
 }
 
 func NewHandler(apiKey string, searcher Searcher) *Handler {
@@ -27,7 +32,11 @@ func NewHandler(apiKey string, searcher Searcher) *Handler {
 }
 
 func NewHandlerWithMovieResolver(apiKey string, searcher Searcher, movieResolver MovieResolver) *Handler {
-	return &Handler{apiKey: apiKey, searcher: searcher, movieResolver: movieResolver}
+	return NewHandlerWithGrab(apiKey, searcher, movieResolver, grab.NewStore("/tmp/chomikarr-grabs"), "")
+}
+
+func NewHandlerWithGrab(apiKey string, searcher Searcher, movieResolver MovieResolver, grabStore *grab.Store, publicBaseURL string) *Handler {
+	return &Handler{apiKey: apiKey, searcher: searcher, movieResolver: movieResolver, grabStore: grabStore, publicBaseURL: strings.TrimRight(publicBaseURL, "/")}
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -46,6 +55,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeRawXML(w, torznab.CapsXML)
 	case "search", "movie":
 		h.handleSearch(w, r)
+	case "get":
+		h.handleGet(w, r)
 	default:
 		http.Error(w, "unsupported api request", http.StatusNotImplemented)
 	}
@@ -84,7 +95,50 @@ func (h *Handler) handleSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeXML(w, torznab.NewSearchRSS(results))
+	downloadURLs := make([]string, 0, len(results))
+	for _, result := range results {
+		entry := h.grabStore.Register(result)
+		downloadURLs = append(downloadURLs, h.grabURL(r, entry.ID))
+	}
+
+	writeXML(w, torznab.NewSearchRSSWithDownloads(results, downloadURLs))
+}
+
+func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	if id == "" {
+		http.Error(w, "missing grab id", http.StatusBadRequest)
+		return
+	}
+	entry, ok := h.grabStore.Get(id)
+	if !ok {
+		http.Error(w, "unknown grab id", http.StatusNotFound)
+		return
+	}
+	if _, err := h.grabStore.WriteCrawljob(entry); err != nil {
+		http.Error(w, "grab write failed", http.StatusInternalServerError)
+		return
+	}
+	nzb, err := grab.MinimalNZB(entry)
+	if err != nil {
+		http.Error(w, "nzb marshal error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-nzb; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(nzb)
+}
+
+func (h *Handler) grabURL(r *http.Request, id string) string {
+	base := h.publicBaseURL
+	if base == "" {
+		base = "http://" + r.Host
+	}
+	values := url.Values{}
+	values.Set("t", "get")
+	values.Set("apikey", h.apiKey)
+	values.Set("id", id)
+	return base + "/api?" + values.Encode()
 }
 
 func writeRawXML(w http.ResponseWriter, data string) {

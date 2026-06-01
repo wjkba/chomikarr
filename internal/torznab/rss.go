@@ -50,10 +50,17 @@ type NewznabAttr struct {
 }
 
 func NewSearchRSS(results []chomikuj.Result) RSS {
+	return NewSearchRSSWithDownloads(results, nil)
+}
+
+func NewSearchRSSWithDownloads(results []chomikuj.Result, downloadURLs []string) RSS {
 	pubDate := time.Now().UTC().Format(time.RFC1123Z)
 	items := make([]Item, 0, len(results))
-	for _, result := range results {
+	for index, result := range results {
 		link := cleanMediaSuffix(result.URL)
+		if index < len(downloadURLs) && downloadURLs[index] != "" {
+			link = downloadURLs[index]
+		}
 		items = append(items, Item{
 			Title:    titleWithQuality(cleanMediaSuffix(result.Title), result.Size),
 			GUID:     GUID{IsPermaLink: "true", Value: link},
