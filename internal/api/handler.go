@@ -43,7 +43,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	switch r.URL.Query().Get("t") {
 	case "caps":
-		writeXML(w, torznab.NewCaps())
+		writeRawXML(w, torznab.CapsXML)
 	case "search", "movie":
 		h.handleSearch(w, r)
 	default:
@@ -80,6 +80,12 @@ func (h *Handler) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeXML(w, torznab.NewSearchRSS(results))
+}
+
+func writeRawXML(w http.ResponseWriter, data string) {
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(data))
 }
 
 func writeXML(w http.ResponseWriter, value any) {

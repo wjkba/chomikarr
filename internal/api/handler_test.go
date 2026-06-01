@@ -3,6 +3,7 @@ package api
 import (
 	"chomikuj-torznab/internal/chomikuj"
 	"chomikuj-torznab/internal/tmdb"
+	"chomikuj-torznab/internal/torznab"
 	"context"
 	"fmt"
 	"net/http"
@@ -98,8 +99,8 @@ func TestHandlerReturnsCapsXML(t *testing.T) {
 	if contentType := recorder.Header().Get("Content-Type"); !strings.HasPrefix(contentType, "application/xml") {
 		t.Fatalf("expected XML content type, got %q", contentType)
 	}
-	if body := recorder.Body.String(); !strings.Contains(body, `<movie-search available="yes" supportedParams="q,imdbid,tmdbid"`) {
-		t.Fatalf("expected movie-search caps in body, got:\n%s", body)
+	if body := recorder.Body.String(); body != torznab.CapsXML {
+		t.Fatalf("expected exact caps XML, got:\n%s", body)
 	}
 }
 

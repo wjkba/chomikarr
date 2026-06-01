@@ -2,20 +2,35 @@ package torznab
 
 import "encoding/xml"
 
+const CapsXML = `<?xml version="1.0" encoding="UTF-8"?>
+<caps>
+  <server version="1.0" title="Chomikuj NZB" />
+  <searching>
+    <search available="yes" supportedParams="q" />
+    <tv-search available="no" />
+    <movie-search available="yes" supportedParams="q,imdbid,tmdbid" />
+  </searching>
+  <categories>
+    <category id="2000" name="Movies" />
+  </categories>
+</caps>
+`
+
 type Caps struct {
-	XMLName    xml.Name       `xml:"newznab:response"`
-	NewznabNS  string         `xml:"xmlns:newznab,attr"`
+	XMLName    xml.Name       `xml:"caps"`
 	Server     CapsServer     `xml:"server"`
 	Searching  CapsSearching  `xml:"searching"`
 	Categories CapsCategories `xml:"categories"`
 }
 
 type CapsServer struct {
-	Title string `xml:"title,attr"`
+	Version string `xml:"version,attr"`
+	Title   string `xml:"title,attr"`
 }
 
 type CapsSearching struct {
 	Search      CapsSearchMode `xml:"search"`
+	TVSearch    CapsSearchMode `xml:"tv-search"`
 	MovieSearch CapsSearchMode `xml:"movie-search"`
 }
 
@@ -35,10 +50,10 @@ type CapsCategory struct {
 
 func NewCaps() Caps {
 	return Caps{
-		NewznabNS: "http://newznab.com/schemas/2011/1/feed",
-		Server:    CapsServer{Title: "Chomikuj Torznab"},
+		Server: CapsServer{Version: "1.0", Title: "Chomikuj NZB"},
 		Searching: CapsSearching{
 			Search:      CapsSearchMode{Available: "yes", SupportedParams: "q"},
+			TVSearch:    CapsSearchMode{Available: "no"},
 			MovieSearch: CapsSearchMode{Available: "yes", SupportedParams: "q,imdbid,tmdbid"},
 		},
 		Categories: CapsCategories{Categories: []CapsCategory{
