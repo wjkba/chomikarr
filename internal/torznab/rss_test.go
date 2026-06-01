@@ -14,15 +14,21 @@ func TestNewSearchRSSXML(t *testing.T) {
 	}
 	xml := string(data)
 	for _, expected := range []string{
-		`xmlns:torznab="http://torznab.com/schemas/2015/feed"`,
+		`xmlns:newznab="http://newznab.com/schemas/2011/1/feed"`,
 		`<title>Movie DVD</title>`,
 		`<pubDate>`,
-		`type="application/x-bittorrent"`,
+		`type="application/x-nzb"`,
 		`length="123"`,
-		`<torznab:attr name="seeders" value="100"></torznab:attr>`,
+		`<newznab:attr name="category" value="2000"></newznab:attr>`,
+		`<newznab:attr name="size" value="123"></newznab:attr>`,
 	} {
 		if !strings.Contains(xml, expected) {
 			t.Fatalf("expected XML to contain %q, got:\n%s", expected, xml)
+		}
+	}
+	for _, unexpected := range []string{"torznab", "seeders", "peers", "application/x-bittorrent"} {
+		if strings.Contains(xml, unexpected) {
+			t.Fatalf("expected XML not to contain %q, got:\n%s", unexpected, xml)
 		}
 	}
 }

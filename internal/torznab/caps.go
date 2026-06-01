@@ -3,7 +3,8 @@ package torznab
 import "encoding/xml"
 
 type Caps struct {
-	XMLName    xml.Name       `xml:"caps"`
+	XMLName    xml.Name       `xml:"newznab:response"`
+	NewznabNS  string         `xml:"xmlns:newznab,attr"`
 	Server     CapsServer     `xml:"server"`
 	Searching  CapsSearching  `xml:"searching"`
 	Categories CapsCategories `xml:"categories"`
@@ -34,7 +35,8 @@ type CapsCategory struct {
 
 func NewCaps() Caps {
 	return Caps{
-		Server: CapsServer{Title: "Chomikuj Torznab"},
+		NewznabNS: "http://newznab.com/schemas/2011/1/feed",
+		Server:    CapsServer{Title: "Chomikuj Torznab"},
 		Searching: CapsSearching{
 			Search:      CapsSearchMode{Available: "yes", SupportedParams: "q"},
 			MovieSearch: CapsSearchMode{Available: "yes", SupportedParams: "q,imdbid,tmdbid"},

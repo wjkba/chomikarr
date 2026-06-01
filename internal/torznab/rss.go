@@ -12,7 +12,7 @@ import (
 type RSS struct {
 	XMLName   xml.Name `xml:"rss"`
 	Version   string   `xml:"version,attr"`
-	TorznabNS string   `xml:"xmlns:torznab,attr"`
+	NewznabNS string   `xml:"xmlns:newznab,attr"`
 	Channel   Channel  `xml:"channel"`
 }
 
@@ -30,7 +30,7 @@ type Item struct {
 	PubDate   string        `xml:"pubDate"`
 	Category  string        `xml:"category"`
 	Enclosure Enclosure     `xml:"enclosure"`
-	Attrs     []TorznabAttr `xml:"torznab:attr"`
+	Attrs     []NewznabAttr `xml:"newznab:attr"`
 }
 
 type Enclosure struct {
@@ -39,7 +39,7 @@ type Enclosure struct {
 	Type   string `xml:"type,attr"`
 }
 
-type TorznabAttr struct {
+type NewznabAttr struct {
 	Name  string `xml:"name,attr"`
 	Value string `xml:"value,attr"`
 }
@@ -58,12 +58,10 @@ func NewSearchRSS(results []chomikuj.Result) RSS {
 			Enclosure: Enclosure{
 				URL:    link,
 				Length: result.Size,
-				Type:   "application/x-bittorrent",
+				Type:   "application/x-nzb",
 			},
-			Attrs: []TorznabAttr{
+			Attrs: []NewznabAttr{
 				{Name: "category", Value: "2000"},
-				{Name: "seeders", Value: "100"},
-				{Name: "peers", Value: "100"},
 				{Name: "size", Value: strconv.FormatInt(result.Size, 10)},
 			},
 		})
@@ -71,10 +69,10 @@ func NewSearchRSS(results []chomikuj.Result) RSS {
 
 	return RSS{
 		Version:   "2.0",
-		TorznabNS: "http://torznab.com/schemas/2015/feed",
+		NewznabNS: "http://newznab.com/schemas/2011/1/feed",
 		Channel: Channel{
 			Title:       "Chomikuj Torznab",
-			Description: "Chomikuj search results exposed as Torznab feed",
+			Description: "Chomikuj search results exposed as Newznab feed",
 			Link:        "https://chomikuj.pl",
 			Items:       items,
 		},

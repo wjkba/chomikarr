@@ -133,9 +133,14 @@ func TestHandlerReturnsSearchRSS(t *testing.T) {
 		t.Fatalf("expected status %d, got %d", http.StatusOK, recorder.Code)
 	}
 	body := recorder.Body.String()
-	for _, expected := range []string{`<title>Movie DVD</title>`, `<pubDate>`, `length="123"`, `application/x-bittorrent`, `torznab:attr name="seeders" value="100"`} {
+	for _, expected := range []string{`<title>Movie DVD</title>`, `<pubDate>`, `length="123"`, `application/x-nzb`, `newznab:attr name="size" value="123"`} {
 		if !strings.Contains(body, expected) {
 			t.Fatalf("expected body to contain %q, got:\n%s", expected, body)
+		}
+	}
+	for _, unexpected := range []string{"torznab", "seeders", "peers", "application/x-bittorrent"} {
+		if strings.Contains(body, unexpected) {
+			t.Fatalf("expected body not to contain %q, got:\n%s", unexpected, body)
 		}
 	}
 }

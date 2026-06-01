@@ -13,7 +13,7 @@ func TestNewCapsXMLIncludesSearchModes(t *testing.T) {
 
 	xml := string(data)
 	for _, expected := range []string{
-		`<caps>`,
+		`<newznab:response xmlns:newznab="http://newznab.com/schemas/2011/1/feed">`,
 		`<search available="yes" supportedParams="q"></search>`,
 		`<movie-search available="yes" supportedParams="q,imdbid,tmdbid"></movie-search>`,
 		`<category id="2000" name="Movies"></category>`,
