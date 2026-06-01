@@ -9,6 +9,7 @@ type Config struct {
 	ChomikujLogin   string
 	ChomikujPass    string
 	ChomikujBaseURL string
+	TMDBAPIKey      string
 }
 
 func Load() Config {
@@ -27,5 +28,6 @@ func Load() Config {
 		ChomikujLogin:   os.Getenv("CHOMIKUJ_LOGIN"),
 		ChomikujPass:    os.Getenv("CHOMIKUJ_PASSWORD"),
 		ChomikujBaseURL: baseURL,
+		TMDBAPIKey:      os.Getenv("TMDB_API_KEY"),
 	}
 }

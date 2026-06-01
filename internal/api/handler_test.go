@@ -2,7 +2,9 @@ package api
 
 import (
 	"chomikuj-torznab/internal/chomikuj"
+	"chomikuj-torznab/internal/tmdb"
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,6 +22,19 @@ func (f *fakeSearcher) Search(_ context.Context, query, year string) ([]chomikuj
 	f.query = query
 	f.year = year
 	return f.results, f.err
+}
+
+type fakeMovieResolver struct {
+	movie  tmdb.Movie
+	err    error
+	tmdbID string
+	imdbID string
+}
+
+func (f *fakeMovieResolver) ResolveMovie(_ context.Context, tmdbID, imdbID string) (tmdb.Movie, error) {
+	f.tmdbID = tmdbID
+	f.imdbID = imdbID
+	return f.movie, f.err
 }
 
 func TestHandlerRejectsMissingAPIKey(t *testing.T) {
@@ -83,7 +98,7 @@ func TestHandlerReturnsCapsXML(t *testing.T) {
 	if contentType := recorder.Header().Get("Content-Type"); !strings.HasPrefix(contentType, "application/xml") {
 		t.Fatalf("expected XML content type, got %q", contentType)
 	}
-	if body := recorder.Body.String(); !strings.Contains(body, `<movie-search available="yes"`) {
+	if body := recorder.Body.String(); !strings.Contains(body, `<movie-search available="yes" supportedParams="q,imdbid,tmdbid"`) {
 		t.Fatalf("expected movie-search caps in body, got:\n%s", body)
 	}
 }
@@ -122,5 +137,42 @@ func TestHandlerReturnsSearchRSS(t *testing.T) {
 		if !strings.Contains(body, expected) {
 			t.Fatalf("expected body to contain %q, got:\n%s", expected, body)
 		}
+	}
+}
+
+func TestHandlerUsesTMDBTitleForMovieSearch(t *testing.T) {
+	searcher := &fakeSearcher{results: []chomikuj.Result{{Title: "Lekarstwo na miłość", URL: "https://chomikuj.pl/file", Size: 123}}}
+	resolver := &fakeMovieResolver{movie: tmdb.Movie{Title: "Lekarstwo na miłość", Year: "1966"}}
+	handler := NewHandlerWithMovieResolver("secret", searcher, resolver)
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api?t=movie&q=A+Cure+for+Love+1966&tmdbid=12345&apikey=secret", nil)
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, recorder.Code)
+	}
+	if resolver.tmdbID != "12345" {
+		t.Fatalf("expected resolver tmdb id, got %q", resolver.tmdbID)
+	}
+	if searcher.query != "Lekarstwo na miłość" || searcher.year != "1966" {
+		t.Fatalf("expected localized search query/year, got %q/%q", searcher.query, searcher.year)
+	}
+}
+
+func TestHandlerFallsBackToRawQueryWhenTMDBFails(t *testing.T) {
+	searcher := &fakeSearcher{results: []chomikuj.Result{{Title: "A Cure for Love", URL: "https://chomikuj.pl/file", Size: 123}}}
+	resolver := &fakeMovieResolver{err: fmt.Errorf("tmdb unavailable")}
+	handler := NewHandlerWithMovieResolver("secret", searcher, resolver)
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api?t=movie&q=A+Cure+for+Love&year=1966&tmdbid=12345&apikey=secret", nil)
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, recorder.Code)
+	}
+	if searcher.query != "A Cure for Love" || searcher.year != "1966" {
+		t.Fatalf("expected raw search query/year fallback, got %q/%q", searcher.query, searcher.year)
 	}
 }

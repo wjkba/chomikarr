@@ -15,7 +15,7 @@ func TestNewCapsXMLIncludesSearchModes(t *testing.T) {
 	for _, expected := range []string{
 		`<caps>`,
 		`<search available="yes" supportedParams="q"></search>`,
-		`<movie-search available="yes" supportedParams="q,year"></movie-search>`,
+		`<movie-search available="yes" supportedParams="q,imdbid,tmdbid"></movie-search>`,
 		`<category id="2000" name="Movies"></category>`,
 	} {
 		if !strings.Contains(xml, expected) {

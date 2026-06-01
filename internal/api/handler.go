@@ -2,6 +2,7 @@ package api
 
 import (
 	"chomikuj-torznab/internal/chomikuj"
+	"chomikuj-torznab/internal/tmdb"
 	"chomikuj-torznab/internal/torznab"
 	"context"
 	"net/http"
@@ -11,13 +12,22 @@ type Searcher interface {
 	Search(ctx context.Context, query, year string) ([]chomikuj.Result, error)
 }
 
+type MovieResolver interface {
+	ResolveMovie(ctx context.Context, tmdbID, imdbID string) (tmdb.Movie, error)
+}
+
 type Handler struct {
-	apiKey   string
-	searcher Searcher
+	apiKey        string
+	searcher      Searcher
+	movieResolver MovieResolver
 }
 
 func NewHandler(apiKey string, searcher Searcher) *Handler {
-	return &Handler{apiKey: apiKey, searcher: searcher}
+	return NewHandlerWithMovieResolver(apiKey, searcher, nil)
+}
+
+func NewHandlerWithMovieResolver(apiKey string, searcher Searcher, movieResolver MovieResolver) *Handler {
+	return &Handler{apiKey: apiKey, searcher: searcher, movieResolver: movieResolver}
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -44,6 +54,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) handleSearch(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query().Get("q")
 	year := r.URL.Query().Get("year")
+	tmdbID := r.URL.Query().Get("tmdbid")
+	imdbID := r.URL.Query().Get("imdbid")
+	if h.movieResolver != nil && (tmdbID != "" || imdbID != "") {
+		movie, err := h.movieResolver.ResolveMovie(r.Context(), tmdbID, imdbID)
+		if err == nil && movie.Title != "" {
+			query = movie.Title
+			if movie.Year != "" {
+				year = movie.Year
+			}
+		}
+	}
 	if query == "" && year == "" {
 		query = "lektor"
 	}

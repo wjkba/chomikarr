@@ -37,7 +37,7 @@ func NewCaps() Caps {
 		Server: CapsServer{Title: "Chomikuj Torznab"},
 		Searching: CapsSearching{
 			Search:      CapsSearchMode{Available: "yes", SupportedParams: "q"},
-			MovieSearch: CapsSearchMode{Available: "yes", SupportedParams: "q,year"},
+			MovieSearch: CapsSearchMode{Available: "yes", SupportedParams: "q,imdbid,tmdbid"},
 		},
 		Categories: CapsCategories{Categories: []CapsCategory{
 			{ID: "2000", Name: "Movies"},
