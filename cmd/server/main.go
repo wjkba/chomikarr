@@ -25,7 +25,7 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("/api", api.NewHandler(cfg.APIKey))
+	mux.Handle("/api", api.NewHandler(cfg.APIKey, chomikujClient))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte("not found\n"))
