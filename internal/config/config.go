@@ -2,7 +2,10 @@ package config
 
 import "os"
 
-const defaultAPIKey = "12345"
+const (
+	defaultAPIKey     = "12345"
+	defaultServerAddr = ":8080"
+)
 
 type Config struct {
 	APIKey          string
@@ -12,6 +15,7 @@ type Config struct {
 	TMDBAPIKey      string
 	PublicBaseURL   string
 	GrabOutputDir   string
+	ServerAddr      string
 }
 
 func Load() Config {
@@ -28,6 +32,10 @@ func Load() Config {
 	if grabOutputDir == "" {
 		grabOutputDir = "/tmp/chomikarr-grabs"
 	}
+	serverAddr := os.Getenv("SERVER_ADDR")
+	if serverAddr == "" {
+		serverAddr = defaultServerAddr
+	}
 
 	return Config{
 		APIKey:          apiKey,
@@ -37,5 +45,6 @@ func Load() Config {
 		TMDBAPIKey:      os.Getenv("TMDB_API_KEY"),
 		PublicBaseURL:   os.Getenv("PUBLIC_BASE_URL"),
 		GrabOutputDir:   grabOutputDir,
+		ServerAddr:      serverAddr,
 	}
 }

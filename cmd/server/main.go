@@ -13,8 +13,6 @@ import (
 	"time"
 )
 
-const defaultAddr = ":8080"
-
 func main() {
 	cfg := config.Load()
 	logger := log.New(os.Stdout, "chomikuj-torznab ", log.LstdFlags|log.LUTC|log.Lshortfile)
@@ -38,12 +36,12 @@ func main() {
 	})
 
 	server := &http.Server{
-		Addr:              defaultAddr,
+		Addr:              cfg.ServerAddr,
 		Handler:           requestLogger(logger, mux),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	logger.Printf("starting HTTP server on %s", defaultAddr)
+	logger.Printf("starting HTTP server on %s", cfg.ServerAddr)
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		logger.Fatalf("server failed: %v", err)
 	}
