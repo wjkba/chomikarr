@@ -25,12 +25,17 @@ type Channel struct {
 
 type Item struct {
 	Title     string        `xml:"title"`
-	GUID      string        `xml:"guid"`
+	GUID      GUID          `xml:"guid"`
 	Link      string        `xml:"link"`
 	PubDate   string        `xml:"pubDate"`
 	Category  string        `xml:"category"`
 	Enclosure Enclosure     `xml:"enclosure"`
 	Attrs     []NewznabAttr `xml:"newznab:attr"`
+}
+
+type GUID struct {
+	IsPermaLink string `xml:"isPermaLink,attr"`
+	Value       string `xml:",chardata"`
 }
 
 type Enclosure struct {
@@ -51,7 +56,7 @@ func NewSearchRSS(results []chomikuj.Result) RSS {
 		link := cleanMediaSuffix(result.URL)
 		items = append(items, Item{
 			Title:    titleWithQuality(cleanMediaSuffix(result.Title), result.Size),
-			GUID:     link,
+			GUID:     GUID{IsPermaLink: "true", Value: link},
 			Link:     link,
 			PubDate:  pubDate,
 			Category: "2000",
@@ -63,6 +68,7 @@ func NewSearchRSS(results []chomikuj.Result) RSS {
 			Attrs: []NewznabAttr{
 				{Name: "category", Value: "2000"},
 				{Name: "size", Value: strconv.FormatInt(result.Size, 10)},
+				{Name: "files", Value: "1"},
 			},
 		})
 	}

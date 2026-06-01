@@ -11,7 +11,12 @@ const CapsXML = `<?xml version="1.0" encoding="UTF-8"?>
     <movie-search available="yes" supportedParams="q,imdbid,tmdbid" />
   </searching>
   <categories>
-    <category id="2000" name="Movies" />
+    <category id="2000" name="Movies">
+      <subcat id="2030" name="Movies/SD" />
+      <subcat id="2040" name="Movies/HD" />
+      <subcat id="2050" name="Movies/3D" />
+      <subcat id="2060" name="Movies/BluRay" />
+    </category>
   </categories>
 </caps>
 `
@@ -44,6 +49,12 @@ type CapsCategories struct {
 }
 
 type CapsCategory struct {
+	ID            string            `xml:"id,attr"`
+	Name          string            `xml:"name,attr"`
+	Subcategories []CapsSubcategory `xml:"subcat"`
+}
+
+type CapsSubcategory struct {
 	ID   string `xml:"id,attr"`
 	Name string `xml:"name,attr"`
 }
@@ -57,7 +68,12 @@ func NewCaps() Caps {
 			MovieSearch: CapsSearchMode{Available: "yes", SupportedParams: "q,imdbid,tmdbid"},
 		},
 		Categories: CapsCategories{Categories: []CapsCategory{
-			{ID: "2000", Name: "Movies"},
+			{ID: "2000", Name: "Movies", Subcategories: []CapsSubcategory{
+				{ID: "2030", Name: "Movies/SD"},
+				{ID: "2040", Name: "Movies/HD"},
+				{ID: "2050", Name: "Movies/3D"},
+				{ID: "2060", Name: "Movies/BluRay"},
+			}},
 		}},
 	}
 }

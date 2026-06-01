@@ -12,7 +12,12 @@ func TestNewCapsXMLIncludesSearchModes(t *testing.T) {
     <movie-search available="yes" supportedParams="q,imdbid,tmdbid" />
   </searching>
   <categories>
-    <category id="2000" name="Movies" />
+    <category id="2000" name="Movies">
+      <subcat id="2030" name="Movies/SD" />
+      <subcat id="2040" name="Movies/HD" />
+      <subcat id="2050" name="Movies/3D" />
+      <subcat id="2060" name="Movies/BluRay" />
+    </category>
   </categories>
 </caps>
 `

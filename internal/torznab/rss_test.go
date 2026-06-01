@@ -19,8 +19,10 @@ func TestNewSearchRSSXML(t *testing.T) {
 		`<pubDate>`,
 		`type="application/x-nzb"`,
 		`length="123"`,
+		`<guid isPermaLink="true">https://chomikuj.pl/file</guid>`,
 		`<newznab:attr name="category" value="2000"></newznab:attr>`,
 		`<newznab:attr name="size" value="123"></newznab:attr>`,
+		`<newznab:attr name="files" value="1"></newznab:attr>`,
 	} {
 		if !strings.Contains(xml, expected) {
 			t.Fatalf("expected XML to contain %q, got:\n%s", expected, xml)
@@ -62,7 +64,7 @@ func TestNewSearchRSSCleansMediaSuffixFromLinksAndTitles(t *testing.T) {
 	if item.Title != "Movie.avi DVD" {
 		t.Fatalf("unexpected title %q", item.Title)
 	}
-	for name, got := range map[string]string{"guid": item.GUID, "link": item.Link, "enclosure": item.Enclosure.URL} {
+	for name, got := range map[string]string{"guid": item.GUID.Value, "link": item.Link, "enclosure": item.Enclosure.URL} {
 		if strings.HasSuffix(got, "(video)") {
 			t.Fatalf("expected %s media suffix to be stripped, got %q", name, got)
 		}

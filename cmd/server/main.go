@@ -50,7 +50,7 @@ func main() {
 
 func requestLogger(logger *log.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		logger.Printf("%s %s", r.Method, r.URL.String())
+		logger.Printf("request method=%s host=%s url=%s user_agent=%q", r.Method, r.Host, r.URL.RequestURI(), r.UserAgent())
 		next.ServeHTTP(w, r)
 	})
 }
