@@ -1,6 +1,8 @@
 package main
 
 import (
+	"chomikuj-torznab/internal/api"
+	"chomikuj-torznab/internal/config"
 	"log"
 	"net/http"
 	"os"
@@ -10,9 +12,11 @@ import (
 const defaultAddr = ":8080"
 
 func main() {
+	cfg := config.Load()
 	logger := log.New(os.Stdout, "chomikuj-torznab ", log.LstdFlags|log.LUTC|log.Lshortfile)
 
 	mux := http.NewServeMux()
+	mux.Handle("/api", api.NewHandler(cfg.APIKey))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte("not found\n"))
