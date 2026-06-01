@@ -12,9 +12,13 @@ import (
 type fakeSearcher struct {
 	results []chomikuj.Result
 	err     error
+	query   string
+	year    string
 }
 
-func (f fakeSearcher) Search(_ context.Context, _, _ string) ([]chomikuj.Result, error) {
+func (f *fakeSearcher) Search(_ context.Context, query, year string) ([]chomikuj.Result, error) {
+	f.query = query
+	f.year = year
 	return f.results, f.err
 }
 
@@ -85,7 +89,8 @@ func TestHandlerReturnsCapsXML(t *testing.T) {
 }
 
 func TestHandlerReturnsEmptySearchRSSWithoutQuery(t *testing.T) {
-	handler := NewHandler("secret", nil)
+	searcher := &fakeSearcher{results: []chomikuj.Result{{Title: "Default Movie", URL: "https://chomikuj.pl/default", Size: 123}}}
+	handler := NewHandler("secret", searcher)
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api?t=search&apikey=secret", nil)
 
@@ -97,10 +102,13 @@ func TestHandlerReturnsEmptySearchRSSWithoutQuery(t *testing.T) {
 	if body := recorder.Body.String(); !strings.Contains(body, `<rss version="2.0"`) {
 		t.Fatalf("expected RSS body, got:\n%s", body)
 	}
+	if searcher.query != "lektor" {
+		t.Fatalf("expected default query %q, got %q", "lektor", searcher.query)
+	}
 }
 
 func TestHandlerReturnsSearchRSS(t *testing.T) {
-	handler := NewHandler("secret", fakeSearcher{results: []chomikuj.Result{{Title: "Movie", URL: "https://chomikuj.pl/file", Size: 123}}})
+	handler := NewHandler("secret", &fakeSearcher{results: []chomikuj.Result{{Title: "Movie", URL: "https://chomikuj.pl/file", Size: 123}}})
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api?t=movie&q=Movie&year=2024&apikey=secret", nil)
 

@@ -45,8 +45,7 @@ func (h *Handler) handleSearch(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query().Get("q")
 	year := r.URL.Query().Get("year")
 	if query == "" && year == "" {
-		writeXML(w, torznab.NewSearchRSS(nil))
-		return
+		query = "lektor"
 	}
 	if h.searcher == nil {
 		http.Error(w, "search unavailable", http.StatusServiceUnavailable)
