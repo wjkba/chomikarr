@@ -15,12 +15,50 @@ func TestNewSearchRSSXML(t *testing.T) {
 	xml := string(data)
 	for _, expected := range []string{
 		`xmlns:torznab="http://torznab.com/schemas/2015/feed"`,
+		`<title>Movie DVD</title>`,
+		`<pubDate>`,
 		`type="application/x-bittorrent"`,
 		`length="123"`,
 		`<torznab:attr name="seeders" value="100"></torznab:attr>`,
 	} {
 		if !strings.Contains(xml, expected) {
 			t.Fatalf("expected XML to contain %q, got:\n%s", expected, xml)
+		}
+	}
+}
+
+func TestNewSearchRSSAddsQualityBySize(t *testing.T) {
+	feed := NewSearchRSS([]chomikuj.Result{
+		{Title: "Small Movie.avi", URL: "https://chomikuj.pl/small", Size: 1500 * 1024 * 1024},
+		{Title: "Large Movie.mkv", URL: "https://chomikuj.pl/large", Size: 3 * 1024 * 1024 * 1024},
+		{Title: "Known 720p BluRay.mkv", URL: "https://chomikuj.pl/known", Size: 500 * 1024 * 1024},
+	})
+
+	if got := feed.Channel.Items[0].Title; got != "Small Movie.avi DVD" {
+		t.Fatalf("unexpected small title %q", got)
+	}
+	if got := feed.Channel.Items[1].Title; got != "Large Movie.mkv 1080p" {
+		t.Fatalf("unexpected large title %q", got)
+	}
+	if got := feed.Channel.Items[2].Title; got != "Known 720p BluRay.mkv" {
+		t.Fatalf("unexpected known-quality title %q", got)
+	}
+}
+
+func TestNewSearchRSSCleansMediaSuffixFromLinksAndTitles(t *testing.T) {
+	feed := NewSearchRSS([]chomikuj.Result{{
+		Title: "Movie.avi(video)",
+		URL:   "https://chomikuj.pl/user/Movie,123.avi(video)",
+		Size:  123,
+	}})
+	item := feed.Channel.Items[0]
+
+	if item.Title != "Movie.avi DVD" {
+		t.Fatalf("unexpected title %q", item.Title)
+	}
+	for name, got := range map[string]string{"guid": item.GUID, "link": item.Link, "enclosure": item.Enclosure.URL} {
+		if strings.HasSuffix(got, "(video)") {
+			t.Fatalf("expected %s media suffix to be stripped, got %q", name, got)
 		}
 	}
 }
