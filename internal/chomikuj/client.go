@@ -1,6 +1,7 @@
 package chomikuj
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -71,18 +73,87 @@ func (c *Client) Search(ctx context.Context, query, year string) ([]Result, erro
 		return nil, err
 	}
 
+	for _, sizeFrom := range searchSizeFromFallbacksMB {
+		results, err := c.searchWithMinimumSize(ctx, token, searchQuery, sizeFrom)
+		if err != nil {
+			return nil, err
+		}
+		if len(results) > 0 {
+			sort.SliceStable(results, func(i, j int) bool {
+				return results[i].Size > results[j].Size
+			})
+			return results, nil
+		}
+	}
+
+	return []Result{}, nil
+}
+
+func (c *Client) searchWithMinimumSize(ctx context.Context, token, searchQuery string, sizeFromMB int) ([]Result, error) {
+	seen := make(map[string]struct{})
+	results := make([]Result, 0)
+	visitedPages := make(map[int]struct{})
+	pagesToFetch := []int{1}
+
+	for len(pagesToFetch) > 0 && len(visitedPages) < maxSearchPages {
+		page := pagesToFetch[0]
+		pagesToFetch = pagesToFetch[1:]
+		if _, ok := visitedPages[page]; ok {
+			continue
+		}
+		visitedPages[page] = struct{}{}
+
+		body, err := c.postSearchFiles(ctx, token, searchQuery, sizeFromMB, page)
+		if err != nil {
+			return nil, err
+		}
+
+		pageResults, err := ParseSearchResults(bytes.NewReader(body), c.baseURL)
+		if err != nil {
+			return nil, err
+		}
+		for _, result := range pageResults {
+			if _, ok := seen[result.URL]; ok {
+				continue
+			}
+			seen[result.URL] = struct{}{}
+			results = append(results, result)
+		}
+
+		for _, nextPage := range ParseSearchPages(bytes.NewReader(body)) {
+			if nextPage <= page {
+				continue
+			}
+			if _, ok := visitedPages[nextPage]; ok {
+				continue
+			}
+			if len(visitedPages)+len(pagesToFetch) >= maxSearchPages {
+				break
+			}
+			pagesToFetch = append(pagesToFetch, nextPage)
+		}
+	}
+
+	return results, nil
+}
+
+func (c *Client) postSearchFiles(ctx context.Context, token, searchQuery string, sizeFromMB, page int) ([]byte, error) {
+
 	form := url.Values{}
 	form.Set("__RequestVerificationToken", token)
 	form.Set("IsGallery", "False")
 	form.Set("FileName", searchQuery)
 	form.Set("FileType", "video")
-	form.Set("SizeFrom", "0")
+	form.Set("SizeFrom", strconv.Itoa(sizeFromMB))
 	form.Set("SizeTo", "0")
 	form.Set("Extension", "")
+	if page > 1 {
+		form.Set("Page", strconv.Itoa(page))
+	}
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/action/SearchFiles", strings.NewReader(form.Encode()))
 	if err != nil {
-		return nil, fmt.Errorf("create search request: %w", err)
+		return nil, fmt.Errorf("create search request page %d: %w", page, err)
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.Header.Set("Referer", c.baseURL+"/action/SearchFiles")
@@ -90,15 +161,19 @@ func (c *Client) Search(ctx context.Context, query, year string) ([]Result, erro
 
 	response, err := c.httpClient.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("send search request: %w", err)
+		return nil, fmt.Errorf("send search request page %d: %w", page, err)
 	}
 	defer response.Body.Close()
 
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return nil, fmt.Errorf("search failed with status %d", response.StatusCode)
+		return nil, fmt.Errorf("search page %d failed with status %d", page, response.StatusCode)
 	}
 
-	return ParseSearchResults(response.Body, c.baseURL)
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read search response page %d: %w", page, err)
+	}
+	return body, nil
 }
 
 func (c *Client) fetchSearchToken(ctx context.Context) (string, error) {
@@ -175,6 +250,30 @@ func ParseSearchResults(reader io.Reader, baseURL string) ([]Result, error) {
 	return results, nil
 }
 
+func ParseSearchPages(reader io.Reader) []int {
+	doc, err := goquery.NewDocumentFromReader(reader)
+	if err != nil {
+		return nil
+	}
+
+	seen := make(map[int]struct{})
+	pages := make([]int, 0)
+	doc.Find(`form[action="/action/SearchFiles"] input[name="Page"]`).Each(func(_ int, input *goquery.Selection) {
+		value, _ := input.Attr("value")
+		page, err := strconv.Atoi(strings.TrimSpace(value))
+		if err != nil || page < 1 {
+			return
+		}
+		if _, ok := seen[page]; ok {
+			return
+		}
+		seen[page] = struct{}{}
+		pages = append(pages, page)
+	})
+	sort.Ints(pages)
+	return pages
+}
+
 func ParseSize(text string) (int64, error) {
 	re := regexp.MustCompile(`(?i)(\d+(?:[\.,]\d+)?)\s*([KMGT]?B)`) // Chomikuj examples: 800 MB, 1.5 GB.
 	matches := re.FindStringSubmatch(text)
@@ -227,3 +326,7 @@ func absoluteURL(href, baseURL string) string {
 }
 
 const userAgent = "chomikuj-torznab/0.1"
+
+const maxSearchPages = 5
+
+var searchSizeFromFallbacksMB = []int{3000, 1500, 700, 0}
