@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -51,5 +52,23 @@ func TestHandlerRejectsNonGETMethods(t *testing.T) {
 
 	if recorder.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("expected status %d, got %d", http.StatusMethodNotAllowed, recorder.Code)
+	}
+}
+
+func TestHandlerReturnsCapsXML(t *testing.T) {
+	handler := NewHandler("secret")
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api?t=caps&apikey=secret", nil)
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, recorder.Code)
+	}
+	if contentType := recorder.Header().Get("Content-Type"); !strings.HasPrefix(contentType, "application/xml") {
+		t.Fatalf("expected XML content type, got %q", contentType)
+	}
+	if body := recorder.Body.String(); !strings.Contains(body, `<movie-search available="yes"`) {
+		t.Fatalf("expected movie-search caps in body, got:\n%s", body)
 	}
 }

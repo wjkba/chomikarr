@@ -1,6 +1,9 @@
 package api
 
-import "net/http"
+import (
+	"chomikuj-torznab/internal/torznab"
+	"net/http"
+)
 
 type Handler struct {
 	apiKey string
@@ -21,5 +24,22 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Error(w, "unsupported api request", http.StatusNotImplemented)
+	switch r.URL.Query().Get("t") {
+	case "caps":
+		writeXML(w, torznab.NewCaps())
+	default:
+		http.Error(w, "unsupported api request", http.StatusNotImplemented)
+	}
+}
+
+func writeXML(w http.ResponseWriter, value any) {
+	data, err := torznab.MarshalXML(value)
+	if err != nil {
+		http.Error(w, "xml marshal error", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
 }
