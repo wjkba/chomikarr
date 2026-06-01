@@ -5,7 +5,10 @@ import "os"
 const defaultAPIKey = "12345"
 
 type Config struct {
-	APIKey string
+	APIKey          string
+	ChomikujLogin   string
+	ChomikujPass    string
+	ChomikujBaseURL string
 }
 
 func Load() Config {
@@ -14,5 +17,15 @@ func Load() Config {
 		apiKey = defaultAPIKey
 	}
 
-	return Config{APIKey: apiKey}
+	baseURL := os.Getenv("CHOMIKUJ_BASE_URL")
+	if baseURL == "" {
+		baseURL = "https://chomikuj.pl"
+	}
+
+	return Config{
+		APIKey:          apiKey,
+		ChomikujLogin:   os.Getenv("CHOMIKUJ_LOGIN"),
+		ChomikujPass:    os.Getenv("CHOMIKUJ_PASSWORD"),
+		ChomikujBaseURL: baseURL,
+	}
 }

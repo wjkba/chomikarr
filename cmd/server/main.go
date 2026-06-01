@@ -2,7 +2,9 @@ package main
 
 import (
 	"chomikuj-torznab/internal/api"
+	"chomikuj-torznab/internal/chomikuj"
 	"chomikuj-torznab/internal/config"
+	"context"
 	"log"
 	"net/http"
 	"os"
@@ -14,6 +16,13 @@ const defaultAddr = ":8080"
 func main() {
 	cfg := config.Load()
 	logger := log.New(os.Stdout, "chomikuj-torznab ", log.LstdFlags|log.LUTC|log.Lshortfile)
+	chomikujClient, err := chomikuj.NewClient(cfg.ChomikujBaseURL)
+	if err != nil {
+		logger.Fatalf("create Chomikuj client: %v", err)
+	}
+	if err := chomikujClient.Login(context.Background(), cfg.ChomikujLogin, cfg.ChomikujPass); err != nil {
+		logger.Printf("Chomikuj login failed: %v", err)
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle("/api", api.NewHandler(cfg.APIKey))
