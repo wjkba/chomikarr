@@ -29,6 +29,7 @@ type Config struct {
 	DownloadMaxRetries  int
 	DownloadTimeout     int
 	DownloadUserAgent   string
+	DownloadProgressLog int
 }
 
 func Load() Config {
@@ -80,6 +81,7 @@ func Load() Config {
 		DownloadMaxRetries:  intEnv("DOWNLOAD_MAX_RETRIES", 3),
 		DownloadTimeout:     intEnv("DOWNLOAD_TIMEOUT_SECONDS", 300),
 		DownloadUserAgent:   downloadUserAgent,
+		DownloadProgressLog: intEnv("DOWNLOAD_PROGRESS_LOG_SECONDS", 10),
 	}
 }
 

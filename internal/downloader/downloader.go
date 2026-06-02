@@ -16,12 +16,13 @@ import (
 )
 
 type Config struct {
-	OutputDir      string
-	TempDir        string
-	Concurrency    int
-	MaxRetries     int
-	AttemptTimeout time.Duration
-	UserAgent      string
+	OutputDir        string
+	TempDir          string
+	Concurrency      int
+	MaxRetries       int
+	AttemptTimeout   time.Duration
+	ProgressInterval time.Duration
+	UserAgent        string
 }
 
 type Job struct {
@@ -81,6 +82,9 @@ func NewManagerWithResolver(config Config, logger *log.Logger, resolver Download
 	}
 	if config.AttemptTimeout <= 0 {
 		config.AttemptTimeout = 5 * time.Minute
+	}
+	if config.ProgressInterval <= 0 {
+		config.ProgressInterval = 10 * time.Second
 	}
 	return &Manager{
 		config:   config,
@@ -204,7 +208,7 @@ func (m *Manager) download(ctx context.Context, job Job) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, copyErr := io.Copy(file, response.Body)
+	copyErr := m.copyWithProgress(ctx, file, response.Body, job, response.ContentLength)
 	closeErr := file.Close()
 	if copyErr != nil {
 		_ = os.Remove(tmpPath)
@@ -219,6 +223,58 @@ func (m *Manager) download(ctx context.Context, job Job) (string, error) {
 		return "", err
 	}
 	return finalPath, nil
+}
+
+func (m *Manager) copyWithProgress(ctx context.Context, writer io.Writer, reader io.Reader, job Job, total int64) error {
+	buffer := make([]byte, 256*1024)
+	ticker := time.NewTicker(m.config.ProgressInterval)
+	defer ticker.Stop()
+
+	var downloaded int64
+	lastLog := time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+
+		read, readErr := reader.Read(buffer)
+		if read > 0 {
+			written, writeErr := writer.Write(buffer[:read])
+			if writeErr != nil {
+				return writeErr
+			}
+			if written != read {
+				return io.ErrShortWrite
+			}
+			downloaded += int64(written)
+		}
+
+		select {
+		case <-ticker.C:
+			m.logProgress(job, downloaded, total, time.Since(lastLog))
+			lastLog = time.Now()
+		default:
+		}
+
+		if readErr == io.EOF {
+			m.logProgress(job, downloaded, total, time.Since(lastLog))
+			return nil
+		}
+		if readErr != nil {
+			return readErr
+		}
+	}
+}
+
+func (m *Manager) logProgress(job Job, downloaded, total int64, elapsed time.Duration) {
+	if total > 0 {
+		percent := float64(downloaded) / float64(total) * 100
+		m.log("download progress id=%s downloaded=%s total=%s percent=%.1f", job.ID, formatBytes(downloaded), formatBytes(total), percent)
+		return
+	}
+	m.log("download progress id=%s downloaded=%s total=unknown elapsed=%s", job.ID, formatBytes(downloaded), elapsed.Round(time.Second))
 }
 
 func (m *Manager) setSnapshot(job Job, status Status, outputPath, errText string, attempts int) {
@@ -274,4 +330,18 @@ func readSnippet(reader io.Reader) string {
 		return ""
 	}
 	return strings.Join(strings.Fields(string(data)), " ")
+}
+
+func formatBytes(value int64) string {
+	const unit = 1024
+	if value < unit {
+		return fmt.Sprintf("%dB", value)
+	}
+	divisor := int64(unit)
+	exponent := 0
+	for value >= divisor*unit && exponent < 4 {
+		divisor *= unit
+		exponent++
+	}
+	return fmt.Sprintf("%.1f%cB", float64(value)/float64(divisor), "KMGTPE"[exponent])
 }
