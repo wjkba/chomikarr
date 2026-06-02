@@ -31,7 +31,7 @@ func main() {
 	}
 	var downloadURLResolver api.DownloadURLResolver
 	if cfg.ChomikujLogin != "" && cfg.ChomikujPass != "" {
-		downloadURLResolver = chomikuj.NewSOAPClientWithEndpoint(cfg.ChomikujLogin, cfg.ChomikujPass, cfg.ChomikujSOAPURL)
+		downloadURLResolver = chomikuj.NewMobileClientWithBaseURL(cfg.ChomikujLogin, cfg.ChomikujPass, cfg.ChomikujMobileURL)
 	}
 	mux.Handle("/api", api.NewHandlerWithGrabAndDownloadResolver(cfg.APIKey, chomikujClient, movieResolver, downloadURLResolver, grab.NewStore(cfg.GrabOutputDir), cfg.PublicBaseURL))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

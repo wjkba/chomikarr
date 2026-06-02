@@ -36,6 +36,7 @@ type DirectDownload struct {
 	Status    string `json:"status"`
 	Accepted  bool   `json:"accepted"`
 	HamsterID string `json:"hamster_id,omitempty"`
+	Unlimited bool   `json:"unlimited,omitempty"`
 }
 
 func NewSOAPClient(login, password string) *SOAPClient {

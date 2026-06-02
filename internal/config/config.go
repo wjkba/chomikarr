@@ -8,15 +8,16 @@ const (
 )
 
 type Config struct {
-	APIKey          string
-	ChomikujLogin   string
-	ChomikujPass    string
-	ChomikujBaseURL string
-	TMDBAPIKey      string
-	PublicBaseURL   string
-	GrabOutputDir   string
-	ServerAddr      string
-	ChomikujSOAPURL string
+	APIKey            string
+	ChomikujLogin     string
+	ChomikujPass      string
+	ChomikujBaseURL   string
+	TMDBAPIKey        string
+	PublicBaseURL     string
+	GrabOutputDir     string
+	ServerAddr        string
+	ChomikujSOAPURL   string
+	ChomikujMobileURL string
 }
 
 func Load() Config {
@@ -39,14 +40,15 @@ func Load() Config {
 	}
 
 	return Config{
-		APIKey:          apiKey,
-		ChomikujLogin:   os.Getenv("CHOMIKUJ_LOGIN"),
-		ChomikujPass:    os.Getenv("CHOMIKUJ_PASSWORD"),
-		ChomikujBaseURL: baseURL,
-		TMDBAPIKey:      os.Getenv("TMDB_API_KEY"),
-		PublicBaseURL:   os.Getenv("PUBLIC_BASE_URL"),
-		GrabOutputDir:   grabOutputDir,
-		ServerAddr:      serverAddr,
-		ChomikujSOAPURL: os.Getenv("CHOMIKUJ_SOAP_URL"),
+		APIKey:            apiKey,
+		ChomikujLogin:     os.Getenv("CHOMIKUJ_LOGIN"),
+		ChomikujPass:      os.Getenv("CHOMIKUJ_PASSWORD"),
+		ChomikujBaseURL:   baseURL,
+		TMDBAPIKey:        os.Getenv("TMDB_API_KEY"),
+		PublicBaseURL:     os.Getenv("PUBLIC_BASE_URL"),
+		GrabOutputDir:     grabOutputDir,
+		ServerAddr:        serverAddr,
+		ChomikujSOAPURL:   os.Getenv("CHOMIKUJ_SOAP_URL"),
+		ChomikujMobileURL: os.Getenv("CHOMIKUJ_MOBILE_URL"),
 	}
 }
