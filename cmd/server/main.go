@@ -4,6 +4,7 @@ import (
 	"chomikuj-torznab/internal/api"
 	"chomikuj-torznab/internal/chomikuj"
 	"chomikuj-torznab/internal/config"
+	"chomikuj-torznab/internal/downloader"
 	"chomikuj-torznab/internal/grab"
 	"chomikuj-torznab/internal/tmdb"
 	"context"
@@ -33,7 +34,14 @@ func main() {
 	if cfg.ChomikujLogin != "" && cfg.ChomikujPass != "" {
 		downloadURLResolver = chomikuj.NewMobileClientWithBaseURL(cfg.ChomikujLogin, cfg.ChomikujPass, cfg.ChomikujMobileURL)
 	}
-	mux.Handle("/api", api.NewHandlerWithGrabAndDownloadResolver(cfg.APIKey, chomikujClient, movieResolver, downloadURLResolver, grab.NewStore(cfg.GrabOutputDir), cfg.PublicBaseURL))
+	var downloadEnqueuer api.DownloadEnqueuer
+	if cfg.DownloadEnabled {
+		downloadManager := downloader.NewManagerWithResolver(downloader.Config{OutputDir: cfg.DownloadOutputDir, TempDir: cfg.DownloadTempDir, Concurrency: cfg.DownloadConcurrency, MaxRetries: cfg.DownloadMaxRetries, AttemptTimeout: time.Duration(cfg.DownloadTimeout) * time.Second}, logger, downloadURLResolver)
+		downloadManager.Start(context.Background())
+		downloadEnqueuer = downloadManager
+		logger.Printf("download worker enabled output_dir=%q temp_dir=%q concurrency=%d", cfg.DownloadOutputDir, cfg.DownloadTempDir, cfg.DownloadConcurrency)
+	}
+	mux.Handle("/api", api.NewHandlerWithDownloader(cfg.APIKey, chomikujClient, movieResolver, downloadURLResolver, downloadEnqueuer, grab.NewStore(cfg.GrabOutputDir), cfg.PublicBaseURL))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte("not found\n"))

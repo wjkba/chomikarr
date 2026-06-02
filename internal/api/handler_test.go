@@ -2,6 +2,7 @@ package api
 
 import (
 	"chomikuj-torznab/internal/chomikuj"
+	"chomikuj-torznab/internal/downloader"
 	"chomikuj-torznab/internal/grab"
 	"chomikuj-torznab/internal/tmdb"
 	"chomikuj-torznab/internal/torznab"
@@ -40,6 +41,16 @@ type fakeDownloadURLResolver struct {
 	direct chomikuj.DirectDownload
 	err    error
 	url    string
+}
+
+type fakeDownloadEnqueuer struct {
+	job downloader.Job
+	err error
+}
+
+func (f *fakeDownloadEnqueuer) Enqueue(_ context.Context, job downloader.Job) error {
+	f.job = job
+	return f.err
 }
 
 func (f *fakeDownloadURLResolver) ResolveDownloadURL(_ context.Context, fileURL string) (chomikuj.DirectDownload, error) {
@@ -203,6 +214,50 @@ func TestHandlerGetWritesCrawljobAndReturnsNZB(t *testing.T) {
 	}
 	if !strings.Contains(string(content), "text=https://chomikuj.pl/file") {
 		t.Fatalf("expected chomikuj URL in crawljob, got:\n%s", content)
+	}
+}
+
+func TestHandlerGetEnqueuesDownloadAndReturnsNZB(t *testing.T) {
+	outputDir := t.TempDir()
+	store := grab.NewStore(outputDir)
+	resolver := &fakeDownloadURLResolver{direct: chomikuj.DirectDownload{URL: "https://direct.chomikuj.pl/file.mp4", FileID: "123", Status: "OK"}}
+	enqueuer := &fakeDownloadEnqueuer{}
+	handler := NewHandlerWithDownloader("secret", &fakeSearcher{results: []chomikuj.Result{{Title: "Movie.mp4", URL: "https://chomikuj.pl/file,123.mp4(video)", Size: 123}}}, nil, resolver, enqueuer, store, "http://chomikarr.local:8080")
+	searchRecorder := httptest.NewRecorder()
+	searchRequest := httptest.NewRequest(http.MethodGet, "/api?t=movie&q=Movie&apikey=secret", nil)
+
+	handler.ServeHTTP(searchRecorder, searchRequest)
+
+	matches := regexp.MustCompile(`id=([a-f0-9]+)`).FindStringSubmatch(searchRecorder.Body.String())
+	if len(matches) != 2 {
+		t.Fatalf("expected grab id in RSS, got:\n%s", searchRecorder.Body.String())
+	}
+	grabRecorder := httptest.NewRecorder()
+	grabRequest := httptest.NewRequest(http.MethodGet, "/api?t=get&apikey=secret&id="+matches[1], nil)
+
+	handler.ServeHTTP(grabRecorder, grabRequest)
+
+	if grabRecorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, grabRecorder.Code, grabRecorder.Body.String())
+	}
+	if resolver.url != "" {
+		t.Fatalf("did not expect handler to resolve direct URL before enqueue, got %q", resolver.url)
+	}
+	if enqueuer.job.DirectURL != "" {
+		t.Fatalf("expected worker to resolve direct URL later, got %#v", enqueuer.job)
+	}
+	if enqueuer.job.Title != "Movie.mp4" || enqueuer.job.SourceURL != "https://chomikuj.pl/file,123.mp4(video)" || enqueuer.job.Size != 123 {
+		t.Fatalf("unexpected enqueued job: %#v", enqueuer.job)
+	}
+	files, err := os.ReadDir(outputDir)
+	if err != nil {
+		t.Fatalf("read store dir: %v", err)
+	}
+	if len(files) != 0 {
+		t.Fatalf("expected no crawljob files when downloader is enabled, got %d", len(files))
+	}
+	if !strings.Contains(grabRecorder.Body.String(), `<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">`) {
+		t.Fatalf("expected valid NZB, got:\n%s", grabRecorder.Body.String())
 	}
 }
 

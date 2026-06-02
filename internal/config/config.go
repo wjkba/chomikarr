@@ -1,6 +1,9 @@
 package config
 
-import "os"
+import (
+	"os"
+	"strconv"
+)
 
 const (
 	defaultAPIKey     = "12345"
@@ -8,16 +11,22 @@ const (
 )
 
 type Config struct {
-	APIKey            string
-	ChomikujLogin     string
-	ChomikujPass      string
-	ChomikujBaseURL   string
-	TMDBAPIKey        string
-	PublicBaseURL     string
-	GrabOutputDir     string
-	ServerAddr        string
-	ChomikujSOAPURL   string
-	ChomikujMobileURL string
+	APIKey              string
+	ChomikujLogin       string
+	ChomikujPass        string
+	ChomikujBaseURL     string
+	TMDBAPIKey          string
+	PublicBaseURL       string
+	GrabOutputDir       string
+	ServerAddr          string
+	ChomikujSOAPURL     string
+	ChomikujMobileURL   string
+	DownloadEnabled     bool
+	DownloadOutputDir   string
+	DownloadTempDir     string
+	DownloadConcurrency int
+	DownloadMaxRetries  int
+	DownloadTimeout     int
 }
 
 func Load() Config {
@@ -38,17 +47,44 @@ func Load() Config {
 	if serverAddr == "" {
 		serverAddr = defaultServerAddr
 	}
+	downloadOutputDir := os.Getenv("DOWNLOAD_OUTPUT_DIR")
+	if downloadOutputDir == "" {
+		downloadOutputDir = "/tmp/chomikarr-downloads/complete"
+	}
+	downloadTempDir := os.Getenv("DOWNLOAD_TEMP_DIR")
+	if downloadTempDir == "" {
+		downloadTempDir = "/tmp/chomikarr-downloads/incomplete"
+	}
 
 	return Config{
-		APIKey:            apiKey,
-		ChomikujLogin:     os.Getenv("CHOMIKUJ_LOGIN"),
-		ChomikujPass:      os.Getenv("CHOMIKUJ_PASSWORD"),
-		ChomikujBaseURL:   baseURL,
-		TMDBAPIKey:        os.Getenv("TMDB_API_KEY"),
-		PublicBaseURL:     os.Getenv("PUBLIC_BASE_URL"),
-		GrabOutputDir:     grabOutputDir,
-		ServerAddr:        serverAddr,
-		ChomikujSOAPURL:   os.Getenv("CHOMIKUJ_SOAP_URL"),
-		ChomikujMobileURL: os.Getenv("CHOMIKUJ_MOBILE_URL"),
+		APIKey:              apiKey,
+		ChomikujLogin:       os.Getenv("CHOMIKUJ_LOGIN"),
+		ChomikujPass:        os.Getenv("CHOMIKUJ_PASSWORD"),
+		ChomikujBaseURL:     baseURL,
+		TMDBAPIKey:          os.Getenv("TMDB_API_KEY"),
+		PublicBaseURL:       os.Getenv("PUBLIC_BASE_URL"),
+		GrabOutputDir:       grabOutputDir,
+		ServerAddr:          serverAddr,
+		ChomikujSOAPURL:     os.Getenv("CHOMIKUJ_SOAP_URL"),
+		ChomikujMobileURL:   os.Getenv("CHOMIKUJ_MOBILE_URL"),
+		DownloadEnabled:     boolEnv("DOWNLOAD_ENABLED"),
+		DownloadOutputDir:   downloadOutputDir,
+		DownloadTempDir:     downloadTempDir,
+		DownloadConcurrency: intEnv("DOWNLOAD_CONCURRENCY", 1),
+		DownloadMaxRetries:  intEnv("DOWNLOAD_MAX_RETRIES", 3),
+		DownloadTimeout:     intEnv("DOWNLOAD_TIMEOUT_SECONDS", 300),
 	}
+}
+
+func boolEnv(name string) bool {
+	value := os.Getenv(name)
+	return value == "1" || value == "true" || value == "TRUE" || value == "yes" || value == "YES"
+}
+
+func intEnv(name string, fallback int) int {
+	value, err := strconv.Atoi(os.Getenv(name))
+	if err != nil || value <= 0 {
+		return fallback
+	}
+	return value
 }

@@ -2,6 +2,7 @@ package api
 
 import (
 	"chomikuj-torznab/internal/chomikuj"
+	"chomikuj-torznab/internal/downloader"
 	"chomikuj-torznab/internal/grab"
 	"chomikuj-torznab/internal/tmdb"
 	"chomikuj-torznab/internal/torznab"
@@ -24,11 +25,16 @@ type DownloadURLResolver interface {
 	ResolveDownloadURL(ctx context.Context, fileURL string) (chomikuj.DirectDownload, error)
 }
 
+type DownloadEnqueuer interface {
+	Enqueue(ctx context.Context, job downloader.Job) error
+}
+
 type Handler struct {
 	apiKey              string
 	searcher            Searcher
 	movieResolver       MovieResolver
 	downloadURLResolver DownloadURLResolver
+	downloadEnqueuer    DownloadEnqueuer
 	grabStore           *grab.Store
 	publicBaseURL       string
 }
@@ -46,7 +52,11 @@ func NewHandlerWithGrab(apiKey string, searcher Searcher, movieResolver MovieRes
 }
 
 func NewHandlerWithGrabAndDownloadResolver(apiKey string, searcher Searcher, movieResolver MovieResolver, downloadURLResolver DownloadURLResolver, grabStore *grab.Store, publicBaseURL string) *Handler {
-	return &Handler{apiKey: apiKey, searcher: searcher, movieResolver: movieResolver, downloadURLResolver: downloadURLResolver, grabStore: grabStore, publicBaseURL: strings.TrimRight(publicBaseURL, "/")}
+	return NewHandlerWithDownloader(apiKey, searcher, movieResolver, downloadURLResolver, nil, grabStore, publicBaseURL)
+}
+
+func NewHandlerWithDownloader(apiKey string, searcher Searcher, movieResolver MovieResolver, downloadURLResolver DownloadURLResolver, downloadEnqueuer DownloadEnqueuer, grabStore *grab.Store, publicBaseURL string) *Handler {
+	return &Handler{apiKey: apiKey, searcher: searcher, movieResolver: movieResolver, downloadURLResolver: downloadURLResolver, downloadEnqueuer: downloadEnqueuer, grabStore: grabStore, publicBaseURL: strings.TrimRight(publicBaseURL, "/")}
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -127,9 +137,20 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown grab id", http.StatusNotFound)
 		return
 	}
-	if _, err := h.grabStore.WriteCrawljob(entry); err != nil {
-		http.Error(w, "grab write failed", http.StatusInternalServerError)
-		return
+	if h.downloadEnqueuer != nil {
+		if h.downloadURLResolver == nil {
+			http.Error(w, "download url resolver unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		if err := h.downloadEnqueuer.Enqueue(r.Context(), downloader.Job{ID: entry.ID, Title: entry.Title, SourceURL: entry.URL, Size: entry.Size}); err != nil {
+			http.Error(w, "download enqueue failed: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+	} else {
+		if _, err := h.grabStore.WriteCrawljob(entry); err != nil {
+			http.Error(w, "grab write failed", http.StatusInternalServerError)
+			return
+		}
 	}
 	nzb, err := grab.MinimalNZB(entry)
 	if err != nil {
