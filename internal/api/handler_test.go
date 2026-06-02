@@ -36,6 +36,17 @@ type fakeMovieResolver struct {
 	imdbID string
 }
 
+type fakeDownloadURLResolver struct {
+	direct chomikuj.DirectDownload
+	err    error
+	url    string
+}
+
+func (f *fakeDownloadURLResolver) ResolveDownloadURL(_ context.Context, fileURL string) (chomikuj.DirectDownload, error) {
+	f.url = fileURL
+	return f.direct, f.err
+}
+
 func (f *fakeMovieResolver) ResolveMovie(_ context.Context, tmdbID, imdbID string) (tmdb.Movie, error) {
 	f.tmdbID = tmdbID
 	f.imdbID = imdbID
@@ -192,6 +203,27 @@ func TestHandlerGetWritesCrawljobAndReturnsNZB(t *testing.T) {
 	}
 	if !strings.Contains(string(content), "text=https://chomikuj.pl/file") {
 		t.Fatalf("expected chomikuj URL in crawljob, got:\n%s", content)
+	}
+}
+
+func TestHandlerDebugDownloadURL(t *testing.T) {
+	resolver := &fakeDownloadURLResolver{direct: chomikuj.DirectDownload{URL: "https://download.chomikuj.pl/file", FileID: "/user/file", Name: "file.mkv", Cost: 5, Balance: 10, Status: "OK"}}
+	handler := NewHandlerWithGrabAndDownloadResolver("secret", nil, nil, resolver, grab.NewStore(t.TempDir()), "")
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api?t=debug_download_url&apikey=secret&url=https%3A%2F%2Fchomikuj.pl%2Fuser%2Ffile", nil)
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, recorder.Code, recorder.Body.String())
+	}
+	if resolver.url != "https://chomikuj.pl/user/file" {
+		t.Fatalf("expected resolver URL, got %q", resolver.url)
+	}
+	for _, expected := range []string{`"url":"https://download.chomikuj.pl/file"`, `"file_id":"/user/file"`, `"balance":10`} {
+		if !strings.Contains(recorder.Body.String(), expected) {
+			t.Fatalf("expected debug JSON to contain %q, got:\n%s", expected, recorder.Body.String())
+		}
 	}
 }
 

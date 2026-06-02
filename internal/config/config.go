@@ -16,6 +16,7 @@ type Config struct {
 	PublicBaseURL   string
 	GrabOutputDir   string
 	ServerAddr      string
+	ChomikujSOAPURL string
 }
 
 func Load() Config {
@@ -46,5 +47,6 @@ func Load() Config {
 		PublicBaseURL:   os.Getenv("PUBLIC_BASE_URL"),
 		GrabOutputDir:   grabOutputDir,
 		ServerAddr:      serverAddr,
+		ChomikujSOAPURL: os.Getenv("CHOMIKUJ_SOAP_URL"),
 	}
 }

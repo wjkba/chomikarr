@@ -29,7 +29,11 @@ func main() {
 	if cfg.TMDBAPIKey != "" {
 		movieResolver = tmdb.NewClient(cfg.TMDBAPIKey)
 	}
-	mux.Handle("/api", api.NewHandlerWithGrab(cfg.APIKey, chomikujClient, movieResolver, grab.NewStore(cfg.GrabOutputDir), cfg.PublicBaseURL))
+	var downloadURLResolver api.DownloadURLResolver
+	if cfg.ChomikujLogin != "" && cfg.ChomikujPass != "" {
+		downloadURLResolver = chomikuj.NewSOAPClientWithEndpoint(cfg.ChomikujLogin, cfg.ChomikujPass, cfg.ChomikujSOAPURL)
+	}
+	mux.Handle("/api", api.NewHandlerWithGrabAndDownloadResolver(cfg.APIKey, chomikujClient, movieResolver, downloadURLResolver, grab.NewStore(cfg.GrabOutputDir), cfg.PublicBaseURL))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte("not found\n"))

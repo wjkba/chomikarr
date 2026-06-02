@@ -6,6 +6,7 @@ import (
 	"chomikuj-torznab/internal/tmdb"
 	"chomikuj-torznab/internal/torznab"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
@@ -19,12 +20,17 @@ type MovieResolver interface {
 	ResolveMovie(ctx context.Context, tmdbID, imdbID string) (tmdb.Movie, error)
 }
 
+type DownloadURLResolver interface {
+	ResolveDownloadURL(ctx context.Context, fileURL string) (chomikuj.DirectDownload, error)
+}
+
 type Handler struct {
-	apiKey        string
-	searcher      Searcher
-	movieResolver MovieResolver
-	grabStore     *grab.Store
-	publicBaseURL string
+	apiKey              string
+	searcher            Searcher
+	movieResolver       MovieResolver
+	downloadURLResolver DownloadURLResolver
+	grabStore           *grab.Store
+	publicBaseURL       string
 }
 
 func NewHandler(apiKey string, searcher Searcher) *Handler {
@@ -36,7 +42,11 @@ func NewHandlerWithMovieResolver(apiKey string, searcher Searcher, movieResolver
 }
 
 func NewHandlerWithGrab(apiKey string, searcher Searcher, movieResolver MovieResolver, grabStore *grab.Store, publicBaseURL string) *Handler {
-	return &Handler{apiKey: apiKey, searcher: searcher, movieResolver: movieResolver, grabStore: grabStore, publicBaseURL: strings.TrimRight(publicBaseURL, "/")}
+	return NewHandlerWithGrabAndDownloadResolver(apiKey, searcher, movieResolver, nil, grabStore, publicBaseURL)
+}
+
+func NewHandlerWithGrabAndDownloadResolver(apiKey string, searcher Searcher, movieResolver MovieResolver, downloadURLResolver DownloadURLResolver, grabStore *grab.Store, publicBaseURL string) *Handler {
+	return &Handler{apiKey: apiKey, searcher: searcher, movieResolver: movieResolver, downloadURLResolver: downloadURLResolver, grabStore: grabStore, publicBaseURL: strings.TrimRight(publicBaseURL, "/")}
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -57,6 +67,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.handleSearch(w, r)
 	case "get":
 		h.handleGet(w, r)
+	case "debug_download_url":
+		h.handleDebugDownloadURL(w, r)
 	default:
 		http.Error(w, "unsupported api request", http.StatusNotImplemented)
 	}
@@ -127,6 +139,26 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-nzb; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(nzb)
+}
+
+func (h *Handler) handleDebugDownloadURL(w http.ResponseWriter, r *http.Request) {
+	if h.downloadURLResolver == nil {
+		http.Error(w, "download url resolver unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	fileURL := r.URL.Query().Get("url")
+	if fileURL == "" {
+		http.Error(w, "missing url", http.StatusBadRequest)
+		return
+	}
+	direct, err := h.downloadURLResolver.ResolveDownloadURL(r.Context(), fileURL)
+	if err != nil {
+		http.Error(w, "download url resolve failed: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(direct)
 }
 
 func (h *Handler) grabURL(r *http.Request, id string) string {
