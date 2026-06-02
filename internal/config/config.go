@@ -8,6 +8,7 @@ import (
 const (
 	defaultAPIKey     = "12345"
 	defaultServerAddr = ":8080"
+	defaultDownloadUA = "android/3.61 (chomikarr; Google Pixel 6)"
 )
 
 type Config struct {
@@ -27,6 +28,7 @@ type Config struct {
 	DownloadConcurrency int
 	DownloadMaxRetries  int
 	DownloadTimeout     int
+	DownloadUserAgent   string
 }
 
 func Load() Config {
@@ -55,6 +57,10 @@ func Load() Config {
 	if downloadTempDir == "" {
 		downloadTempDir = "/tmp/chomikarr-downloads/incomplete"
 	}
+	downloadUserAgent := os.Getenv("DOWNLOAD_USER_AGENT")
+	if downloadUserAgent == "" {
+		downloadUserAgent = defaultDownloadUA
+	}
 
 	return Config{
 		APIKey:              apiKey,
@@ -73,6 +79,7 @@ func Load() Config {
 		DownloadConcurrency: intEnv("DOWNLOAD_CONCURRENCY", 1),
 		DownloadMaxRetries:  intEnv("DOWNLOAD_MAX_RETRIES", 3),
 		DownloadTimeout:     intEnv("DOWNLOAD_TIMEOUT_SECONDS", 300),
+		DownloadUserAgent:   downloadUserAgent,
 	}
 }
 

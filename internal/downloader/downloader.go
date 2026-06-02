@@ -77,7 +77,7 @@ func NewManagerWithResolver(config Config, logger *log.Logger, resolver Download
 		config.MaxRetries = 3
 	}
 	if config.UserAgent == "" {
-		config.UserAgent = "chomikarr/0.1"
+		config.UserAgent = "android/3.61 (chomikarr; Google Pixel 6)"
 	}
 	if config.AttemptTimeout <= 0 {
 		config.AttemptTimeout = 5 * time.Minute
@@ -194,10 +194,10 @@ func (m *Manager) download(ctx context.Context, job Job) (string, error) {
 	}
 	defer response.Body.Close()
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return "", fmt.Errorf("download failed with status %d", response.StatusCode)
+		return "", fmt.Errorf("download failed with status %d: %s", response.StatusCode, readSnippet(response.Body))
 	}
 	if strings.Contains(strings.ToLower(response.Header.Get("Content-Type")), "text/html") {
-		return "", fmt.Errorf("download returned html instead of file")
+		return "", fmt.Errorf("download returned html instead of file: %s", readSnippet(response.Body))
 	}
 
 	file, err := os.Create(tmpPath)
@@ -266,4 +266,12 @@ func jobFilename(job Job) string {
 	ext := filepath.Ext(name)
 	base := strings.TrimSuffix(name, ext)
 	return strings.Trim(base+"-"+suffix+ext, " .-")
+}
+
+func readSnippet(reader io.Reader) string {
+	data, err := io.ReadAll(io.LimitReader(reader, 512))
+	if err != nil {
+		return ""
+	}
+	return strings.Join(strings.Fields(string(data)), " ")
 }

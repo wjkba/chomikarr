@@ -36,7 +36,7 @@ func main() {
 	}
 	var downloadEnqueuer api.DownloadEnqueuer
 	if cfg.DownloadEnabled {
-		downloadManager := downloader.NewManagerWithResolver(downloader.Config{OutputDir: cfg.DownloadOutputDir, TempDir: cfg.DownloadTempDir, Concurrency: cfg.DownloadConcurrency, MaxRetries: cfg.DownloadMaxRetries, AttemptTimeout: time.Duration(cfg.DownloadTimeout) * time.Second}, logger, downloadURLResolver)
+		downloadManager := downloader.NewManagerWithResolver(downloader.Config{OutputDir: cfg.DownloadOutputDir, TempDir: cfg.DownloadTempDir, Concurrency: cfg.DownloadConcurrency, MaxRetries: cfg.DownloadMaxRetries, AttemptTimeout: time.Duration(cfg.DownloadTimeout) * time.Second, UserAgent: cfg.DownloadUserAgent}, logger, downloadURLResolver)
 		downloadManager.Start(context.Background())
 		downloadEnqueuer = downloadManager
 		logger.Printf("download worker enabled output_dir=%q temp_dir=%q concurrency=%d", cfg.DownloadOutputDir, cfg.DownloadTempDir, cfg.DownloadConcurrency)
