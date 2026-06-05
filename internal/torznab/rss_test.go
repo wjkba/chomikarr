@@ -42,13 +42,13 @@ func TestNewSearchRSSAddsQualityBySize(t *testing.T) {
 		{Title: "Known 720p BluRay.mkv", URL: "https://chomikuj.pl/known", Size: 500 * 1024 * 1024},
 	})
 
-	if got := feed.Channel.Items[0].Title; got != "Small Movie.avi DVD" {
+	if got := feed.Channel.Items[0].Title; got != "Small Movie DVD" {
 		t.Fatalf("unexpected small title %q", got)
 	}
-	if got := feed.Channel.Items[1].Title; got != "Large Movie.mkv 1080p" {
+	if got := feed.Channel.Items[1].Title; got != "Large Movie 1080p WEB-DL" {
 		t.Fatalf("unexpected large title %q", got)
 	}
-	if got := feed.Channel.Items[2].Title; got != "Known 720p BluRay.mkv" {
+	if got := feed.Channel.Items[2].Title; got != "Known 720p BluRay" {
 		t.Fatalf("unexpected known-quality title %q", got)
 	}
 }
@@ -61,12 +61,36 @@ func TestNewSearchRSSCleansMediaSuffixFromLinksAndTitles(t *testing.T) {
 	}})
 	item := feed.Channel.Items[0]
 
-	if item.Title != "Movie.avi DVD" {
+	if item.Title != "Movie DVD" {
 		t.Fatalf("unexpected title %q", item.Title)
 	}
 	for name, got := range map[string]string{"guid": item.GUID.Value, "link": item.Link, "enclosure": item.Enclosure.URL} {
 		if strings.HasSuffix(got, "(video)") {
 			t.Fatalf("expected %s media suffix to be stripped, got %q", name, got)
 		}
+	}
+}
+
+func TestNewSearchRSSNormalizesLeadingYearForRadarr(t *testing.T) {
+	feed := NewSearchRSS([]chomikuj.Result{{
+		Title: "1966 Lekarstwo na miłość.mp4",
+		URL:   "https://chomikuj.pl/user/1966+Lekarstwo+na+milosc,123.mp4(video)",
+		Size:  3 * 1024 * 1024 * 1024,
+	}})
+
+	if got := feed.Channel.Items[0].Title; got != "Lekarstwo na miłość 1966 1080p WEB-DL" {
+		t.Fatalf("unexpected title %q", got)
+	}
+}
+
+func TestNewSearchRSSNormalizesParenthesizedLeadingYear(t *testing.T) {
+	feed := NewSearchRSS([]chomikuj.Result{{
+		Title: "(1965) Pingwin.avi",
+		URL:   "https://chomikuj.pl/user/Pingwin,123.avi(video)",
+		Size:  1500 * 1024 * 1024,
+	}})
+
+	if got := feed.Channel.Items[0].Title; got != "Pingwin 1965 DVD" {
+		t.Fatalf("unexpected title %q", got)
 	}
 }

@@ -90,7 +90,8 @@ func (c *Client) Search(ctx context.Context, query, year string) ([]Result, erro
 }
 
 func (c *Client) searchWithMinimumSize(ctx context.Context, token, searchQuery string, sizeFromMB int) ([]Result, error) {
-	seen := make(map[string]struct{})
+	seenURLs := make(map[string]struct{})
+	seenFiles := make(map[string]struct{})
 	results := make([]Result, 0)
 	visitedPages := make(map[int]struct{})
 	pagesToFetch := []int{1}
@@ -113,10 +114,15 @@ func (c *Client) searchWithMinimumSize(ctx context.Context, token, searchQuery s
 			return nil, err
 		}
 		for _, result := range pageResults {
-			if _, ok := seen[result.URL]; ok {
+			if _, ok := seenURLs[result.URL]; ok {
 				continue
 			}
-			seen[result.URL] = struct{}{}
+			fileKey := duplicateFileKey(result.Title, result.Size)
+			if _, ok := seenFiles[fileKey]; ok {
+				continue
+			}
+			seenURLs[result.URL] = struct{}{}
+			seenFiles[fileKey] = struct{}{}
 			results = append(results, result)
 		}
 
@@ -208,7 +214,8 @@ func ParseSearchResults(reader io.Reader, baseURL string) ([]Result, error) {
 		return nil, fmt.Errorf("parse search HTML: %w", err)
 	}
 
-	seen := make(map[string]struct{})
+	seenURLs := make(map[string]struct{})
+	seenFiles := make(map[string]struct{})
 	results := make([]Result, 0)
 	doc.Find("#searchResultsContainer .fileItemContainer").Each(func(_ int, row *goquery.Selection) {
 		link := row.Find(".filename h3 a.downloadAction[href]").First()
@@ -231,10 +238,9 @@ func ParseSearchResults(reader io.Reader, baseURL string) ([]Result, error) {
 		}
 
 		fullURL := absoluteURL(href, baseURL)
-		if _, ok := seen[fullURL]; ok {
+		if _, ok := seenURLs[fullURL]; ok {
 			return
 		}
-		seen[fullURL] = struct{}{}
 
 		size := int64(0)
 		for _, candidate := range []string{row.Find(".fileinfo li span").First().Text(), row.Text()} {
@@ -243,6 +249,13 @@ func ParseSearchResults(reader io.Reader, baseURL string) ([]Result, error) {
 				break
 			}
 		}
+
+		fileKey := duplicateFileKey(title, size)
+		if _, ok := seenFiles[fileKey]; ok {
+			return
+		}
+		seenURLs[fullURL] = struct{}{}
+		seenFiles[fileKey] = struct{}{}
 
 		results = append(results, Result{Title: title, URL: fullURL, Size: size})
 	})
@@ -307,6 +320,10 @@ func looksLikeChomikujFileLink(href string) bool {
 func cleanText(text string) string {
 	text = strings.Join(strings.Fields(text), " ")
 	return strings.ReplaceAll(text, " .", ".")
+}
+
+func duplicateFileKey(title string, size int64) string {
+	return strings.ToLower(cleanText(title)) + "\x00" + strconv.FormatInt(size, 10)
 }
 
 func absoluteURL(href, baseURL string) string {

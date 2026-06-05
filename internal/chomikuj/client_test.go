@@ -61,6 +61,34 @@ func TestParseSearchResults(t *testing.T) {
 	}
 }
 
+func TestParseSearchResultsDeduplicatesSameTitleAndSize(t *testing.T) {
+	html := `<html><body><div id="searchResultsContainer">
+  <div class="fileItemContainer">
+    <div class="fileinfo"><li><span>1,26 GB</span></li></div>
+    <div class="filename"><h3><a class="downloadAction" href="/user1/Lekarstwo,111.mp4(video)">1966 Lekarstwo na miłość.mp4</a></h3></div>
+  </div>
+  <div class="fileItemContainer">
+    <div class="fileinfo"><li><span>1,26 GB</span></li></div>
+    <div class="filename"><h3><a class="downloadAction" href="/user2/Lekarstwo,222.mp4(video)">1966 Lekarstwo na miłość.mp4</a></h3></div>
+  </div>
+  <div class="fileItemContainer">
+    <div class="fileinfo"><li><span>2 GB</span></li></div>
+    <div class="filename"><h3><a class="downloadAction" href="/user3/Lekarstwo,333.mp4(video)">1966 Lekarstwo na miłość.mp4</a></h3></div>
+  </div>
+</div></body></html>`
+
+	results, err := ParseSearchResults(strings.NewReader(html), "https://chomikuj.pl")
+	if err != nil {
+		t.Fatalf("ParseSearchResults returned error: %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("expected duplicate title+size to be collapsed, got %d results", len(results))
+	}
+	if results[0].URL != "https://chomikuj.pl/user1/Lekarstwo,111.mp4(video)" {
+		t.Fatalf("expected first duplicate URL to be kept, got %q", results[0].URL)
+	}
+}
+
 func TestSearchPostsSearchFilesForm(t *testing.T) {
 	var posted bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -178,6 +206,40 @@ func TestSearchFetchesPaginatedResults(t *testing.T) {
 	}
 	if results[0].Title != "Movie.Page2.mkv" {
 		t.Fatalf("expected biggest result first, got %q", results[0].Title)
+	}
+}
+
+func TestSearchDeduplicatesSameTitleAndSizeAcrossPages(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/action/SearchFiles":
+			_, _ = w.Write([]byte(`<input name="__RequestVerificationToken" type="hidden" value="token123">`))
+		case r.Method == http.MethodPost && r.URL.Path == "/action/SearchFiles":
+			if err := r.ParseForm(); err != nil {
+				t.Fatalf("parse form: %v", err)
+			}
+			if r.Form.Get("Page") == "2" {
+				_, _ = w.Write([]byte(`<div id="searchResultsContainer"><div class="fileItemContainer"><div class="fileinfo"><li><span>4 GB</span></li></div><div class="filename"><h3><a class="downloadAction" href="/user2/Movie,2.mkv(video)">Movie.mkv</a></h3></div></div></div>`))
+				return
+			}
+			_, _ = w.Write([]byte(`<div id="searchResultsContainer"><div class="fileItemContainer"><div class="fileinfo"><li><span>4 GB</span></li></div><div class="filename"><h3><a class="downloadAction" href="/user1/Movie,1.mkv(video)">Movie.mkv</a></h3></div></div></div><ul><li><form action="/action/SearchFiles" method="POST"><input name="Page" value="2"></form></li></ul>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client, err := NewClient(server.URL)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+
+	results, err := client.Search(context.Background(), "Movie", "")
+	if err != nil {
+		t.Fatalf("Search returned error: %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("expected cross-page duplicate to be collapsed, got %d results", len(results))
 	}
 }
 

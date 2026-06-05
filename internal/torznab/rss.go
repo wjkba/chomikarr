@@ -62,7 +62,7 @@ func NewSearchRSSWithDownloads(results []chomikuj.Result, downloadURLs []string)
 			link = downloadURLs[index]
 		}
 		items = append(items, Item{
-			Title:    titleWithQuality(cleanMediaSuffix(result.Title), result.Size),
+			Title:    releaseTitle(cleanMediaSuffix(result.Title), result.Size),
 			GUID:     GUID{IsPermaLink: "true", Value: link},
 			Link:     link,
 			PubDate:  pubDate,
@@ -92,20 +92,51 @@ func NewSearchRSSWithDownloads(results []chomikuj.Result, downloadURLs []string)
 	}
 }
 
-func titleWithQuality(title string, size int64) string {
-	quality := "DVD"
-	if size >= 2*1024*1024*1024 {
-		quality = "1080p"
-	}
+func releaseTitle(title string, size int64) string {
+	title = normalizeMovieReleaseTitle(title)
 	if titleHasQuality(title) {
 		return title
 	}
-	return strings.TrimSpace(title + " " + quality)
+	return strings.TrimSpace(title + " " + inferredQuality(size))
+}
+
+func inferredQuality(size int64) string {
+	if size >= 2*1024*1024*1024 {
+		return "1080p WEB-DL"
+	}
+	return "DVD"
 }
 
 func titleHasQuality(title string) bool {
 	re := regexp.MustCompile(`(?i)\b(2160p|1080p|720p|480p|uhd|blu-?ray|web-?dl|webrip|hdtv|dvdrip|dvd|remux)\b`)
 	return re.MatchString(title)
+}
+
+func normalizeMovieReleaseTitle(title string) string {
+	title = strings.TrimSpace(title)
+	title = stripMediaExtension(title)
+	title = moveLeadingYearAfterTitle(title)
+	title = regexp.MustCompile(`\s+`).ReplaceAllString(title, " ")
+	return strings.TrimSpace(title)
+}
+
+func stripMediaExtension(title string) string {
+	re := regexp.MustCompile(`(?i)\.(avi|mkv|mp4|mov|wmv|mpg|mpeg|m4v|ts|webm)$`)
+	return strings.TrimSpace(re.ReplaceAllString(title, ""))
+}
+
+func moveLeadingYearAfterTitle(title string) string {
+	re := regexp.MustCompile(`^\(?((?:19|20)\d{2})\)?[\s._-]+(.+)$`)
+	matches := re.FindStringSubmatch(title)
+	if len(matches) != 3 {
+		return title
+	}
+	year := matches[1]
+	name := strings.TrimSpace(matches[2])
+	if regexp.MustCompile(`\b` + regexp.QuoteMeta(year) + `\b`).MatchString(name) {
+		return title
+	}
+	return strings.TrimSpace(name + " " + year)
 }
 
 func cleanMediaSuffix(value string) string {
