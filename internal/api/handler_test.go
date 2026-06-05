@@ -136,7 +136,7 @@ func TestHandlerReturnsEmptySearchRSSWithoutQuery(t *testing.T) {
 	searcher := &fakeSearcher{results: []chomikuj.Result{{Title: "Default Movie", URL: "https://chomikuj.pl/default", Size: 123}}}
 	handler := NewHandler("secret", searcher)
 	recorder := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodGet, "/api?t=search&apikey=secret", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api?t=search&apikey=secret&cat=2000&limit=100&offset=300", nil)
 
 	handler.ServeHTTP(recorder, request)
 
@@ -151,6 +151,28 @@ func TestHandlerReturnsEmptySearchRSSWithoutQuery(t *testing.T) {
 	}
 	if body := recorder.Body.String(); strings.Contains(body, `<item>`) {
 		t.Fatalf("expected empty RSS for empty query, got:\n%s", body)
+	}
+}
+
+func TestHandlerReturnsSyntheticResultForIndexerTest(t *testing.T) {
+	searcher := &fakeSearcher{results: []chomikuj.Result{{Title: "Default Movie", URL: "https://chomikuj.pl/default", Size: 123}}}
+	handler := NewHandler("secret", searcher)
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api?t=search&extended=1&apikey=secret", nil)
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, recorder.Code)
+	}
+	if searcher.calls != 0 {
+		t.Fatalf("expected no Chomikuj search for indexer test, got %d calls", searcher.calls)
+	}
+	body := recorder.Body.String()
+	for _, expected := range []string{`<item>`, `<title>Chomikarr Test 2000 DVD</title>`, `application/x-nzb`} {
+		if !strings.Contains(body, expected) {
+			t.Fatalf("expected body to contain %q, got:\n%s", expected, body)
+		}
 	}
 }
 

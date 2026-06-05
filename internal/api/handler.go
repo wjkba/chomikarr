@@ -104,6 +104,10 @@ func (h *Handler) handleSearch(w http.ResponseWriter, r *http.Request) {
 		query = rawQuery
 	}
 	if query == "" {
+		if isIndexerTestRequest(r) {
+			writeXML(w, torznab.NewSearchRSS([]chomikuj.Result{{Title: "Chomikarr Test 2000.mkv", URL: "https://chomikuj.pl/chomikarr-test,1.mkv(video)", Size: 1024 * 1024 * 1024}}))
+			return
+		}
 		writeXML(w, torznab.NewSearchRSS(nil))
 		return
 	}
@@ -125,6 +129,11 @@ func (h *Handler) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeXML(w, torznab.NewSearchRSSWithDownloads(results, downloadURLs))
+}
+
+func isIndexerTestRequest(r *http.Request) bool {
+	query := r.URL.Query()
+	return query.Get("t") == "search" && query.Get("q") == "" && query.Get("cat") == "" && query.Get("limit") == "" && query.Get("offset") == "" && query.Get("tmdbid") == "" && query.Get("imdbid") == "" && query.Get("year") == ""
 }
 
 func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
