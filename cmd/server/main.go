@@ -2,13 +2,15 @@ package main
 
 import (
 	"chomikuj-torznab/internal/api"
+	"chomikuj-torznab/internal/applog"
+	"chomikuj-torznab/internal/banner"
 	"chomikuj-torznab/internal/chomikuj"
 	"chomikuj-torznab/internal/config"
 	"chomikuj-torznab/internal/downloader"
 	"chomikuj-torznab/internal/grab"
 	"chomikuj-torznab/internal/tmdb"
 	"context"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"time"
@@ -16,13 +18,16 @@ import (
 
 func main() {
 	cfg := config.Load()
-	logger := log.New(os.Stdout, "chomikuj-torznab ", log.LstdFlags|log.LUTC|log.Lshortfile)
+	logger := applog.New(applog.Config{Format: cfg.LogFormat, Color: cfg.LogColor})
+	if !cfg.NoBanner {
+		banner.Print(os.Stdout)
+	}
 	chomikujClient, err := chomikuj.NewClient(cfg.ChomikujBaseURL)
 	if err != nil {
-		logger.Fatalf("create Chomikuj client: %v", err)
+		applog.Fatalf(logger, "create Chomikuj client: %v", err)
 	}
 	if err := chomikujClient.Login(context.Background(), cfg.ChomikujLogin, cfg.ChomikujPass); err != nil {
-		logger.Printf("Chomikuj login failed: %v", err)
+		logger.Warn("Chomikuj login failed", "error", err)
 	}
 
 	mux := http.NewServeMux()
@@ -36,10 +41,10 @@ func main() {
 	}
 	var downloadEnqueuer api.DownloadEnqueuer
 	if cfg.DownloadEnabled {
-		downloadManager := downloader.NewManagerWithResolver(downloader.Config{OutputDir: cfg.DownloadOutputDir, TempDir: cfg.DownloadTempDir, Concurrency: cfg.DownloadConcurrency, MaxRetries: cfg.DownloadMaxRetries, AttemptTimeout: time.Duration(cfg.DownloadTimeout) * time.Second, ProgressInterval: time.Duration(cfg.DownloadProgressLog) * time.Second, UserAgent: cfg.DownloadUserAgent}, logger, downloadURLResolver)
+		downloadManager := downloader.NewManagerWithResolver(downloader.Config{OutputDir: cfg.DownloadOutputDir, TempDir: cfg.DownloadTempDir, Concurrency: cfg.DownloadConcurrency, MaxRetries: cfg.DownloadMaxRetries, AttemptTimeout: time.Duration(cfg.DownloadTimeout) * time.Second, ProgressInterval: time.Duration(cfg.DownloadProgressLog) * time.Second, UserAgent: cfg.DownloadUserAgent}, applog.Standard(logger), downloadURLResolver)
 		downloadManager.Start(context.Background())
 		downloadEnqueuer = downloadManager
-		logger.Printf("download worker enabled output_dir=%q temp_dir=%q concurrency=%d", cfg.DownloadOutputDir, cfg.DownloadTempDir, cfg.DownloadConcurrency)
+		logger.Info("download worker enabled", "output_dir", cfg.DownloadOutputDir, "temp_dir", cfg.DownloadTempDir, "concurrency", cfg.DownloadConcurrency)
 	}
 	mux.Handle("/api", api.NewHandlerWithDownloader(cfg.APIKey, chomikujClient, movieResolver, downloadURLResolver, downloadEnqueuer, grab.NewStore(cfg.GrabOutputDir), cfg.PublicBaseURL))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -53,15 +58,15 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	logger.Printf("starting HTTP server on %s", cfg.ServerAddr)
+	logger.Info("starting HTTP server", "addr", cfg.ServerAddr)
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		logger.Fatalf("server failed: %v", err)
+		applog.Fatalf(logger, "server failed: %v", err)
 	}
 }
 
-func requestLogger(logger *log.Logger, next http.Handler) http.Handler {
+func requestLogger(logger *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		logger.Printf("request method=%s host=%s url=%s user_agent=%q", r.Method, r.Host, r.URL.RequestURI(), r.UserAgent())
+		logger.Info("request", "method", r.Method, "host", r.Host, "url", r.URL.RequestURI(), "user_agent", r.UserAgent())
 		next.ServeHTTP(w, r)
 	})
 }

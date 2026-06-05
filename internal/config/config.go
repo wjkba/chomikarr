@@ -30,6 +30,9 @@ type Config struct {
 	DownloadTimeout     int
 	DownloadUserAgent   string
 	DownloadProgressLog int
+	LogFormat           string
+	LogColor            string
+	NoBanner            bool
 }
 
 func Load() Config {
@@ -62,6 +65,14 @@ func Load() Config {
 	if downloadUserAgent == "" {
 		downloadUserAgent = defaultDownloadUA
 	}
+	logFormat := os.Getenv("LOG_FORMAT")
+	if logFormat == "" {
+		logFormat = "console"
+	}
+	logColor := os.Getenv("LOG_COLOR")
+	if logColor == "" {
+		logColor = "auto"
+	}
 
 	return Config{
 		APIKey:              apiKey,
@@ -82,6 +93,9 @@ func Load() Config {
 		DownloadTimeout:     intEnv("DOWNLOAD_TIMEOUT_SECONDS", 300),
 		DownloadUserAgent:   downloadUserAgent,
 		DownloadProgressLog: intEnv("DOWNLOAD_PROGRESS_LOG_SECONDS", 10),
+		LogFormat:           logFormat,
+		LogColor:            logColor,
+		NoBanner:            boolEnv("CHOMIKARR_NO_BANNER"),
 	}
 }
 

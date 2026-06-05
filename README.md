@@ -52,9 +52,21 @@ DOWNLOAD_CONCURRENCY=1
 DOWNLOAD_MAX_RETRIES=3
 DOWNLOAD_TIMEOUT_SECONDS=300
 DOWNLOAD_PROGRESS_LOG_SECONDS=10
+
+LOG_FORMAT=console
+LOG_COLOR=auto
+CHOMIKARR_NO_BANNER=false
 ```
 
 `PUBLIC_BASE_URL` musi być adresem, pod którym Prowlarr/Radarr widzi Chomikarr.
+
+Logi:
+
+- `LOG_FORMAT=console` — czytelne logi dla SSH/terminala
+- `LOG_FORMAT=json` — strukturalne logi do produkcji
+- `LOG_COLOR=auto` — kolor tylko w TTY, bez kolorów w Docker/systemd
+- `LOG_COLOR=always` / `never` — wymuszenie koloru lub plain text
+- `CHOMIKARR_NO_BANNER=true` — wyłącza ASCII banner na starcie
 
 ## Uruchomienie
 
