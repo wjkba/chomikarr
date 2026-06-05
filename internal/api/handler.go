@@ -133,7 +133,7 @@ func (h *Handler) handleSearch(w http.ResponseWriter, r *http.Request) {
 
 func isIndexerTestRequest(r *http.Request) bool {
 	query := r.URL.Query()
-	return query.Get("t") == "search" && query.Get("q") == "" && query.Get("cat") == "" && query.Get("limit") == "" && query.Get("offset") == "" && query.Get("tmdbid") == "" && query.Get("imdbid") == "" && query.Get("year") == ""
+	return query.Get("t") == "search" && query.Get("q") == "" && query.Get("tmdbid") == "" && query.Get("imdbid") == "" && query.Get("year") == "" && (query.Get("offset") == "" || query.Get("offset") == "0")
 }
 
 func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {

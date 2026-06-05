@@ -158,7 +158,7 @@ func TestHandlerReturnsSyntheticResultForIndexerTest(t *testing.T) {
 	searcher := &fakeSearcher{results: []chomikuj.Result{{Title: "Default Movie", URL: "https://chomikuj.pl/default", Size: 123}}}
 	handler := NewHandler("secret", searcher)
 	recorder := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodGet, "/api?t=search&extended=1&apikey=secret", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api?t=search&extended=1&cat=2030,2040,2050,2060,2000&apikey=secret&limit=100&offset=0", nil)
 
 	handler.ServeHTTP(recorder, request)
 
