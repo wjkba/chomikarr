@@ -103,8 +103,9 @@ func (h *Handler) handleSearch(w http.ResponseWriter, r *http.Request) {
 	if query == "" && rawQuery != "" {
 		query = rawQuery
 	}
-	if query == "" && !hasMovieID {
-		query = "lektor"
+	if query == "" {
+		writeXML(w, torznab.NewSearchRSS(nil))
+		return
 	}
 	if h.searcher == nil {
 		http.Error(w, "search unavailable", http.StatusServiceUnavailable)

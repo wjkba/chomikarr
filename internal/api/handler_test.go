@@ -22,9 +22,11 @@ type fakeSearcher struct {
 	err     error
 	query   string
 	year    string
+	calls   int
 }
 
 func (f *fakeSearcher) Search(_ context.Context, query, year string) ([]chomikuj.Result, error) {
+	f.calls++
 	f.query = query
 	f.year = year
 	return f.results, f.err
@@ -144,8 +146,11 @@ func TestHandlerReturnsEmptySearchRSSWithoutQuery(t *testing.T) {
 	if body := recorder.Body.String(); !strings.Contains(body, `<rss version="2.0"`) {
 		t.Fatalf("expected RSS body, got:\n%s", body)
 	}
-	if searcher.query != "lektor" {
-		t.Fatalf("expected default query %q, got %q", "lektor", searcher.query)
+	if searcher.calls != 0 {
+		t.Fatalf("expected no search for empty query, got %d calls", searcher.calls)
+	}
+	if body := recorder.Body.String(); strings.Contains(body, `<item>`) {
+		t.Fatalf("expected empty RSS for empty query, got:\n%s", body)
 	}
 }
 
@@ -334,8 +339,8 @@ func TestHandlerDoesNotUseDefaultQueryWhenMovieIDPresent(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("expected status %d, got %d", http.StatusOK, recorder.Code)
 	}
-	if searcher.query == "lektor" {
-		t.Fatalf("did not expect default query for movie id request")
+	if searcher.calls != 0 {
+		t.Fatalf("expected no search when movie id cannot be resolved and no query is present, got %d calls", searcher.calls)
 	}
 }
 
