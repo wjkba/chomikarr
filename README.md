@@ -116,6 +116,14 @@ DOWNLOAD_TEMP_DIR=/media/arr/chomikarr/incomplete
 
 Radarr nie widzi postępu pobierania. Widzi grab jako wykonany, a gotowy plik pojawia się później w watch folderze.
 
+Jeżeli w Radarr masz równocześnie normalny klient Usenet, np. **SABnzbd**, oraz klienta typu **Usenet/NZB Blackhole** dla Chomikarr, przypisz blackhole bezpośrednio do indexera Chomikarr:
+
+```text
+Settings → Indexers → Chomikarr → Download Client → Chomikarr Blackhole
+```
+
+Dzięki temu wyniki z normalnych indexerów Usenet nadal trafiają do SABnzbd, a wyniki z indexera Chomikarr trafiają selektywnie do Chomikarr Blackhole. To ważne, bo NZB generowane przez Chomikarr jest pseudo-NZB dla własnego downloadera, a nie prawdziwym NZB Usenetowym dla SABnzbd.
+
 ## Test ręczny
 
 Search:
