@@ -94,3 +94,24 @@ func TestNewSearchRSSNormalizesParenthesizedLeadingYear(t *testing.T) {
 		t.Fatalf("unexpected title %q", got)
 	}
 }
+
+func TestNewMusicRSSUsesMusicCategoryAndNoVideoQuality(t *testing.T) {
+	feed := NewMusicRSS([]chomikuj.Result{{
+		Title: "Artist - Album.rar(audio)",
+		URL:   "https://chomikuj.pl/user/Artist+Album,123.rar(audio)",
+		Size:  3 * 1024 * 1024 * 1024,
+	}})
+	item := feed.Channel.Items[0]
+	if item.Title != "Artist - Album" {
+		t.Fatalf("unexpected title %q", item.Title)
+	}
+	if item.Category != "3000" || item.Attrs[0].Value != "3000" {
+		t.Fatalf("expected music category, got %#v", item)
+	}
+	if strings.Contains(item.Title, "1080p") || strings.Contains(item.Title, "DVD") {
+		t.Fatalf("music title should not include video quality: %q", item.Title)
+	}
+	if strings.HasSuffix(item.Link, "(audio)") {
+		t.Fatalf("expected audio suffix stripped from link: %q", item.Link)
+	}
+}

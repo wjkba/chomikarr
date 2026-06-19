@@ -17,6 +17,10 @@ type Searcher interface {
 	Search(ctx context.Context, query, year string) ([]chomikuj.Result, error)
 }
 
+type MusicSearcher interface {
+	SearchMusic(ctx context.Context, query string) ([]chomikuj.Result, error)
+}
+
 type MovieResolver interface {
 	ResolveMovie(ctx context.Context, tmdbID, imdbID string) (tmdb.Movie, error)
 }
@@ -32,6 +36,7 @@ type DownloadEnqueuer interface {
 type Handler struct {
 	apiKey              string
 	searcher            Searcher
+	musicSearcher       MusicSearcher
 	movieResolver       MovieResolver
 	downloadURLResolver DownloadURLResolver
 	downloadEnqueuer    DownloadEnqueuer
@@ -56,7 +61,8 @@ func NewHandlerWithGrabAndDownloadResolver(apiKey string, searcher Searcher, mov
 }
 
 func NewHandlerWithDownloader(apiKey string, searcher Searcher, movieResolver MovieResolver, downloadURLResolver DownloadURLResolver, downloadEnqueuer DownloadEnqueuer, grabStore *grab.Store, publicBaseURL string) *Handler {
-	return &Handler{apiKey: apiKey, searcher: searcher, movieResolver: movieResolver, downloadURLResolver: downloadURLResolver, downloadEnqueuer: downloadEnqueuer, grabStore: grabStore, publicBaseURL: strings.TrimRight(publicBaseURL, "/")}
+	musicSearcher, _ := searcher.(MusicSearcher)
+	return &Handler{apiKey: apiKey, searcher: searcher, musicSearcher: musicSearcher, movieResolver: movieResolver, downloadURLResolver: downloadURLResolver, downloadEnqueuer: downloadEnqueuer, grabStore: grabStore, publicBaseURL: strings.TrimRight(publicBaseURL, "/")}
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -73,8 +79,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Query().Get("t") {
 	case "caps":
 		writeRawXML(w, torznab.CapsXML)
-	case "search", "movie":
+	case "search":
+		if isMusicCategorySearch(r.URL.Query()) {
+			h.handleMusicSearch(w, r)
+		} else {
+			h.handleSearch(w, r)
+		}
+	case "movie":
 		h.handleSearch(w, r)
+	case "music":
+		h.handleMusicSearch(w, r)
 	case "get":
 		h.handleGet(w, r)
 	case "debug_download_url":
@@ -82,6 +96,42 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, "unsupported api request", http.StatusNotImplemented)
 	}
+}
+
+func (h *Handler) handleMusicSearch(w http.ResponseWriter, r *http.Request) {
+	query := musicQuery(r.URL.Query())
+	if query == "" {
+		if isMusicIndexerTestRequest(r) {
+			writeXML(w, torznab.NewMusicRSS([]chomikuj.Result{{Title: "Chomikarr Test Artist - Test Album.zip(audio)", URL: "https://chomikuj.pl/chomikarr-test,1.zip(audio)", Size: 128 * 1024 * 1024}}))
+			return
+		}
+		writeXML(w, torznab.NewMusicRSS(nil))
+		return
+	}
+	if h.musicSearcher == nil {
+		http.Error(w, "music search unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	results, err := h.musicSearcher.SearchMusic(r.Context(), query)
+	if err != nil {
+		http.Error(w, "search failed", http.StatusBadGateway)
+		return
+	}
+	downloadURLs := make([]string, 0, len(results))
+	for _, result := range results {
+		entry := h.grabStore.Register(result)
+		downloadURLs = append(downloadURLs, h.grabURL(r, entry.ID))
+	}
+	writeXML(w, torznab.NewMusicRSSWithDownloads(results, downloadURLs))
+}
+
+func musicQuery(values url.Values) string {
+	parts := []string{strings.TrimSpace(values.Get("artist")), strings.TrimSpace(values.Get("album"))}
+	query := strings.TrimSpace(strings.Join(parts, " "))
+	if query != "" {
+		return query
+	}
+	return strings.TrimSpace(values.Get("q"))
 }
 
 func (h *Handler) handleSearch(w http.ResponseWriter, r *http.Request) {
@@ -134,6 +184,29 @@ func (h *Handler) handleSearch(w http.ResponseWriter, r *http.Request) {
 func isIndexerTestRequest(r *http.Request) bool {
 	query := r.URL.Query()
 	return query.Get("t") == "search" && query.Get("q") == "" && query.Get("tmdbid") == "" && query.Get("imdbid") == "" && query.Get("year") == "" && (query.Get("offset") == "" || query.Get("offset") == "0")
+}
+
+func isMusicIndexerTestRequest(r *http.Request) bool {
+	query := r.URL.Query()
+	return query.Get("q") == "" && query.Get("artist") == "" && query.Get("album") == "" && (query.Get("offset") == "" || query.Get("offset") == "0")
+}
+
+func isMusicCategorySearch(values url.Values) bool {
+	cats := values.Get("cat")
+	if cats == "" {
+		return false
+	}
+	hasAudio := false
+	for _, c := range strings.Split(cats, ",") {
+		c = strings.TrimSpace(c)
+		if strings.HasPrefix(c, "30") {
+			hasAudio = true
+		}
+		if strings.HasPrefix(c, "20") {
+			return false
+		}
+	}
+	return hasAudio
 }
 
 func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {

@@ -41,10 +41,10 @@ func main() {
 	}
 	var downloadEnqueuer api.DownloadEnqueuer
 	if cfg.DownloadEnabled {
-		downloadManager := downloader.NewManagerWithResolver(downloader.Config{OutputDir: cfg.DownloadOutputDir, TempDir: cfg.DownloadTempDir, Concurrency: cfg.DownloadConcurrency, MaxRetries: cfg.DownloadMaxRetries, AttemptTimeout: time.Duration(cfg.DownloadTimeout) * time.Second, ProgressInterval: time.Duration(cfg.DownloadProgressLog) * time.Second, UserAgent: cfg.DownloadUserAgent}, applog.Standard(logger), downloadURLResolver)
+		downloadManager := downloader.NewManagerWithResolver(downloader.Config{OutputDir: cfg.DownloadOutputDir, ArchiveDir: cfg.DownloadArchiveDir, FailedDir: cfg.DownloadFailedDir, TempDir: cfg.DownloadTempDir, Concurrency: cfg.DownloadConcurrency, MaxRetries: cfg.DownloadMaxRetries, AttemptTimeout: time.Duration(cfg.DownloadTimeout) * time.Second, ProgressInterval: time.Duration(cfg.DownloadProgressLog) * time.Second, UserAgent: cfg.DownloadUserAgent, ExtractArchives: cfg.DownloadExtract}, applog.Standard(logger), downloadURLResolver)
 		downloadManager.Start(context.Background())
 		downloadEnqueuer = downloadManager
-		logger.Info("download worker enabled", "output_dir", cfg.DownloadOutputDir, "temp_dir", cfg.DownloadTempDir, "concurrency", cfg.DownloadConcurrency)
+		logger.Info("download worker enabled", "output_dir", cfg.DownloadOutputDir, "archive_dir", cfg.DownloadArchiveDir, "failed_dir", cfg.DownloadFailedDir, "temp_dir", cfg.DownloadTempDir, "concurrency", cfg.DownloadConcurrency, "extract_archives", cfg.DownloadExtract)
 	}
 	mux.Handle("/api", api.NewHandlerWithDownloader(cfg.APIKey, chomikujClient, movieResolver, downloadURLResolver, downloadEnqueuer, grab.NewStore(cfg.GrabOutputDir), cfg.PublicBaseURL))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

@@ -9,6 +9,7 @@ const CapsXML = `<?xml version="1.0" encoding="UTF-8"?>
     <search available="yes" supportedParams="q" />
     <tv-search available="no" />
     <movie-search available="yes" supportedParams="q,imdbid,tmdbid" />
+    <music-search available="yes" supportedParams="q,artist,album" />
   </searching>
   <categories>
     <category id="2000" name="Movies">
@@ -16,6 +17,11 @@ const CapsXML = `<?xml version="1.0" encoding="UTF-8"?>
       <subcat id="2040" name="Movies/HD" />
       <subcat id="2050" name="Movies/3D" />
       <subcat id="2060" name="Movies/BluRay" />
+    </category>
+    <category id="3000" name="Music">
+      <subcat id="3010" name="Music/MP3" />
+      <subcat id="3040" name="Music/Lossless" />
+      <subcat id="3050" name="Music/Other" />
     </category>
   </categories>
 </caps>
@@ -37,6 +43,7 @@ type CapsSearching struct {
 	Search      CapsSearchMode `xml:"search"`
 	TVSearch    CapsSearchMode `xml:"tv-search"`
 	MovieSearch CapsSearchMode `xml:"movie-search"`
+	MusicSearch CapsSearchMode `xml:"music-search"`
 }
 
 type CapsSearchMode struct {
@@ -66,6 +73,7 @@ func NewCaps() Caps {
 			Search:      CapsSearchMode{Available: "yes", SupportedParams: "q"},
 			TVSearch:    CapsSearchMode{Available: "no"},
 			MovieSearch: CapsSearchMode{Available: "yes", SupportedParams: "q,imdbid,tmdbid"},
+			MusicSearch: CapsSearchMode{Available: "yes", SupportedParams: "q,artist,album"},
 		},
 		Categories: CapsCategories{Categories: []CapsCategory{
 			{ID: "2000", Name: "Movies", Subcategories: []CapsSubcategory{
@@ -73,6 +81,11 @@ func NewCaps() Caps {
 				{ID: "2040", Name: "Movies/HD"},
 				{ID: "2050", Name: "Movies/3D"},
 				{ID: "2060", Name: "Movies/BluRay"},
+			}},
+			{ID: "3000", Name: "Music", Subcategories: []CapsSubcategory{
+				{ID: "3010", Name: "Music/MP3"},
+				{ID: "3040", Name: "Music/Lossless"},
+				{ID: "3050", Name: "Music/Other"},
 			}},
 		}},
 	}

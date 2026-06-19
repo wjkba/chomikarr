@@ -1,6 +1,6 @@
 # Chomikarr
 
-Chomikarr to prosty proxy-indexer Newznab dla Prowlarr/Radarr, który wyszukuje filmy na Chomikuj.pl i może pobierać je bezpośrednio przez Chomikuj Mobile API.
+Chomikarr to prosty proxy-indexer Newznab dla Prowlarr/Radarr/Lidarr, który wyszukuje filmy i muzykę na Chomikuj.pl i może pobierać je bezpośrednio przez Chomikuj Mobile API.
 
 ## Co robi
 
@@ -9,11 +9,12 @@ Chomikarr to prosty proxy-indexer Newznab dla Prowlarr/Radarr, który wyszukuje 
   - `t=caps`
   - `t=search`
   - `t=movie`
+  - `t=music`
   - `t=get`
 - wyszukuje pliki w Chomikuj.pl przez scraping formularza `/action/SearchFiles`
 - lokalizuje tytuły filmów przez TMDB (`tmdbid` / `imdbid`)
 - zwraca wyniki jako Newznab RSS z linkiem do lokalnego `t=get`
-- po `t=get` zwraca minimalny poprawny NZB dla Radarr
+- po `t=get` zwraca minimalny poprawny pseudo-NZB dla Radarr/Lidarr
 - opcjonalnie pobiera realny plik w tle przez Chomikuj Mobile API
 
 ## Wymagania
@@ -21,7 +22,8 @@ Chomikarr to prosty proxy-indexer Newznab dla Prowlarr/Radarr, który wyszukuje 
 - Go
 - konto Chomikuj.pl
 - opcjonalnie klucz TMDB API
-- Prowlarr/Radarr skonfigurowany jako custom Newznab indexer
+- Prowlarr/Radarr/Lidarr skonfigurowany jako custom Newznab indexer
+- opcjonalnie narzędzia do rozpakowywania: ZIP jest obsługiwany wbudowanie; dla RAR potrzebny `unrar` lub `7z`, dla 7z potrzebny `7z`
 
 ## Konfiguracja
 
@@ -47,11 +49,14 @@ PUBLIC_BASE_URL=http://IP_SERWERA:8090
 
 DOWNLOAD_ENABLED=true
 DOWNLOAD_OUTPUT_DIR=/media/arr/chomikarr/watch
+DOWNLOAD_ARCHIVE_DIR=/media/arr/chomikarr/archives
+DOWNLOAD_FAILED_DIR=/media/arr/chomikarr/failed
 DOWNLOAD_TEMP_DIR=/media/arr/chomikarr/incomplete
 DOWNLOAD_CONCURRENCY=1
 DOWNLOAD_MAX_RETRIES=3
 DOWNLOAD_TIMEOUT_SECONDS=300
 DOWNLOAD_PROGRESS_LOG_SECONDS=10
+DOWNLOAD_EXTRACT_ARCHIVES=false
 
 LOG_FORMAT=console
 LOG_COLOR=auto
@@ -59,6 +64,8 @@ CHOMIKARR_NO_BANNER=false
 ```
 
 `PUBLIC_BASE_URL` musi być adresem, pod którym Prowlarr/Radarr widzi Chomikarr.
+
+`DOWNLOAD_EXTRACT_ARCHIVES=true` włącza opcjonalne rozpakowywanie `.zip`, `.rar` i `.7z` przez staging, a dopiero po sukcesie atomowo przenosi gotowy folder do `DOWNLOAD_OUTPUT_DIR`. Archiwa po sukcesie trafiają do `DOWNLOAD_ARCHIVE_DIR`, a po błędzie do `DOWNLOAD_FAILED_DIR`; domyślnie są to katalogi-siostry watch folderu (`../archives`, `../failed`). Nie ustawiaj ich wewnątrz watch folderu Lidarr/Radarr. ZIP jest rozpakowywany wbudowanym kodem Go z ochroną przed path traversal; RAR/7z wymagają zewnętrznych komend (`unrar` lub `7z`) dostępnych w `PATH`.
 
 Logi:
 
@@ -96,6 +103,8 @@ Dodaj indexer typu **Newznab / Custom Newznab**:
 - API Key: wartość `API_KEY`
 - Categories: Movies / `2000`
 
+Dla muzyki użyj kategorii Music / `3000` oraz podkategorii `3010` MP3, `3040` Lossless, `3050` Other.
+
 Prowlarr/Radarr będą wykonywać search, a przy grabie wywołają `t=get`.
 
 ## Konfiguracja Radarr
@@ -111,6 +120,8 @@ Chomikarr powinien mieć:
 
 ```env
 DOWNLOAD_OUTPUT_DIR=/media/arr/chomikarr/watch
+DOWNLOAD_ARCHIVE_DIR=/media/arr/chomikarr/archives
+DOWNLOAD_FAILED_DIR=/media/arr/chomikarr/failed
 DOWNLOAD_TEMP_DIR=/media/arr/chomikarr/incomplete
 ```
 
@@ -123,6 +134,16 @@ Settings → Indexers → Chomikarr → Download Client → Chomikarr Blackhole
 ```
 
 Dzięki temu wyniki z normalnych indexerów Usenet nadal trafiają do SABnzbd, a wyniki z indexera Chomikarr trafiają selektywnie do Chomikarr Blackhole. To ważne, bo NZB generowane przez Chomikarr jest pseudo-NZB dla własnego downloadera, a nie prawdziwym NZB Usenetowym dla SABnzbd.
+
+## Konfiguracja Lidarr
+
+Dodaj indexer **Chomikarr** jako **Newznab / Custom Newznab**:
+
+- URL: `http://IP_SERWERA:8090/api`
+- API Key: wartość `API_KEY`
+- Categories: Music / `3000` (`3010` MP3, `3040` Lossless, `3050` Other)
+
+Jako klient pobierania wybierz **Chomikarr Blackhole** (Usenet/NZB Blackhole) i przypisz go bezpośrednio do indexera Chomikarr. Dla wydań muzycznych często przydatne jest `DOWNLOAD_EXTRACT_ARCHIVES=true`, bo albumy bywają spakowane. Gotowy folder pojawia się w watch folderze dopiero po pełnej ekstrakcji i nie ma sztucznego hash-suffixu, chyba że trzeba rozwiązać kolizję nazwy. Ustaw `DOWNLOAD_ARCHIVE_DIR` i `DOWNLOAD_FAILED_DIR` poza watch folderem Lidarr, żeby Lidarr nie importował archiwów ani błędnych pobrań. Chomikarr nie wzbogaca metadanych audio przez MusicBrainz w tym MVP; Lidarr sam ocenia import na podstawie nazw i tagów plików.
 
 ## Test ręczny
 

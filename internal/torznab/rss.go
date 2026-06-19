@@ -54,6 +54,18 @@ func NewSearchRSS(results []chomikuj.Result) RSS {
 }
 
 func NewSearchRSSWithDownloads(results []chomikuj.Result, downloadURLs []string) RSS {
+	return newRSSWithDownloads(results, downloadURLs, "2000", releaseTitle)
+}
+
+func NewMusicRSS(results []chomikuj.Result) RSS {
+	return NewMusicRSSWithDownloads(results, nil)
+}
+
+func NewMusicRSSWithDownloads(results []chomikuj.Result, downloadURLs []string) RSS {
+	return newRSSWithDownloads(results, downloadURLs, "3000", musicReleaseTitle)
+}
+
+func newRSSWithDownloads(results []chomikuj.Result, downloadURLs []string, category string, titleFunc func(string, int64) string) RSS {
 	pubDate := time.Now().UTC().Format(time.RFC1123Z)
 	items := make([]Item, 0, len(results))
 	for index, result := range results {
@@ -62,18 +74,18 @@ func NewSearchRSSWithDownloads(results []chomikuj.Result, downloadURLs []string)
 			link = downloadURLs[index]
 		}
 		items = append(items, Item{
-			Title:    releaseTitle(cleanMediaSuffix(result.Title), result.Size),
+			Title:    titleFunc(cleanMediaSuffix(result.Title), result.Size),
 			GUID:     GUID{IsPermaLink: "true", Value: link},
 			Link:     link,
 			PubDate:  pubDate,
-			Category: "2000",
+			Category: category,
 			Enclosure: Enclosure{
 				URL:    link,
 				Length: result.Size,
 				Type:   "application/x-nzb",
 			},
 			Attrs: []NewznabAttr{
-				{Name: "category", Value: "2000"},
+				{Name: "category", Value: category},
 				{Name: "size", Value: strconv.FormatInt(result.Size, 10)},
 				{Name: "files", Value: "1"},
 			},
@@ -90,6 +102,18 @@ func NewSearchRSSWithDownloads(results []chomikuj.Result, downloadURLs []string)
 			Items:       items,
 		},
 	}
+}
+
+func musicReleaseTitle(title string, _ int64) string {
+	title = strings.TrimSpace(title)
+	title = stripArchiveExtension(title)
+	title = regexp.MustCompile(`\s+`).ReplaceAllString(title, " ")
+	return strings.TrimSpace(title)
+}
+
+func stripArchiveExtension(title string) string {
+	re := regexp.MustCompile(`(?i)\.(zip|rar|7z)$`)
+	return strings.TrimSpace(re.ReplaceAllString(title, ""))
 }
 
 func releaseTitle(title string, size int64) string {

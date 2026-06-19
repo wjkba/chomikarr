@@ -1,6 +1,7 @@
 package downloader
 
 import (
+	"archive/zip"
 	"chomikuj-torznab/internal/chomikuj"
 	"context"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -17,12 +19,15 @@ import (
 
 type Config struct {
 	OutputDir        string
+	ArchiveDir       string
+	FailedDir        string
 	TempDir          string
 	Concurrency      int
 	MaxRetries       int
 	AttemptTimeout   time.Duration
 	ProgressInterval time.Duration
 	UserAgent        string
+	ExtractArchives  bool
 }
 
 type Job struct {
@@ -85,6 +90,12 @@ func NewManagerWithResolver(config Config, logger *log.Logger, resolver Download
 	}
 	if config.ProgressInterval <= 0 {
 		config.ProgressInterval = 10 * time.Second
+	}
+	if config.ArchiveDir == "" {
+		config.ArchiveDir = filepath.Clean(filepath.Join(config.OutputDir, "..", "archives"))
+	}
+	if config.FailedDir == "" {
+		config.FailedDir = filepath.Clean(filepath.Join(config.OutputDir, "..", "failed"))
 	}
 	return &Manager{
 		config:   config,
@@ -222,7 +233,223 @@ func (m *Manager) download(ctx context.Context, job Job) (string, error) {
 		_ = os.Remove(tmpPath)
 		return "", err
 	}
+	if m.config.ExtractArchives && isSupportedArchive(finalPath) {
+		extractDir, stagingDir, err := m.reserveExtractionDirs(job)
+		if err != nil {
+			return "", err
+		}
+		if err := m.extractArchive(ctx, finalPath, stagingDir); err != nil {
+			_ = os.RemoveAll(stagingDir)
+			_ = m.moveArchive(finalPath, m.config.FailedDir)
+			return "", err
+		}
+		if err := os.Rename(stagingDir, extractDir); err != nil {
+			_ = os.RemoveAll(stagingDir)
+			_ = m.moveArchive(finalPath, m.config.FailedDir)
+			return "", err
+		}
+		if err := m.moveArchive(finalPath, m.config.ArchiveDir); err != nil {
+			return "", err
+		}
+		return extractDir, nil
+	}
 	return finalPath, nil
+}
+
+func isSupportedArchive(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".zip", ".rar", ".7z":
+		return true
+	default:
+		return false
+	}
+}
+
+func archiveReleaseBase(title string) string {
+	name := safeFilename(title)
+	ext := filepath.Ext(name)
+	if isSupportedArchive(name) {
+		name = strings.TrimSuffix(name, ext)
+	}
+	return safeFilename(name)
+}
+
+func (m *Manager) reserveExtractionDirs(job Job) (string, string, error) {
+	base := archiveReleaseBase(job.Title)
+	if base == "" {
+		base = shortJobID(job.ID)
+	}
+	if err := os.MkdirAll(m.config.OutputDir, 0o755); err != nil {
+		return "", "", err
+	}
+	var extractDir string
+	for i := 0; ; i++ {
+		name := base
+		if i == 1 {
+			name = base + "-" + shortJobID(job.ID)
+		} else if i > 1 {
+			name = fmt.Sprintf("%s-%s-%d", base, shortJobID(job.ID), i)
+		}
+		candidate := filepath.Join(m.config.OutputDir, name)
+		err := os.Mkdir(candidate, 0o755)
+		if err == nil {
+			extractDir = candidate
+			break
+		}
+		if !os.IsExist(err) {
+			return "", "", err
+		}
+	}
+	if err := os.Remove(extractDir); err != nil {
+		return "", "", err
+	}
+	stagingDir := filepath.Join(m.config.TempDir, "extract-staging-"+shortJobID(job.ID))
+	_ = os.RemoveAll(stagingDir)
+	return extractDir, stagingDir, nil
+}
+
+func (m *Manager) extractArchive(ctx context.Context, archivePath, destDir string) error {
+	if strings.EqualFold(filepath.Ext(archivePath), ".zip") {
+		m.log("extracting zip archive path=%q dest=%q", archivePath, destDir)
+		return extractZip(archivePath, destDir)
+	}
+	cmd, err := extractionCommand(ctx, archivePath, destDir)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(destDir, 0o755); err != nil {
+		return err
+	}
+	m.log("extracting archive path=%q dest=%q command=%q", archivePath, destDir, strings.Join(cmd.Args, " "))
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("extract archive: %w: %s", err, strings.TrimSpace(string(output)))
+	}
+	return nil
+}
+
+func (m *Manager) moveArchive(archivePath, dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	target := uniquePath(dir, filepath.Base(archivePath))
+	if err := os.Rename(archivePath, target); err != nil {
+		return err
+	}
+	m.log("archive moved path=%q dest=%q", archivePath, target)
+	return nil
+}
+
+func uniquePath(dir, filename string) string {
+	ext := filepath.Ext(filename)
+	base := strings.TrimSuffix(filename, ext)
+	for i := 1; ; i++ {
+		name := filename
+		if i > 1 {
+			name = fmt.Sprintf("%s-%d%s", base, i, ext)
+		}
+		candidate := filepath.Join(dir, name)
+		if _, err := os.Stat(candidate); os.IsNotExist(err) {
+			return candidate
+		}
+	}
+}
+
+func extractZip(archivePath, destDir string) error {
+	reader, err := zip.OpenReader(archivePath)
+	if err != nil {
+		return err
+	}
+	defer reader.Close()
+	cleanDest, err := filepath.Abs(destDir)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(cleanDest, 0o755); err != nil {
+		return err
+	}
+	for _, file := range reader.File {
+		if file.FileInfo().Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("zip contains unsupported symlink %q", file.Name)
+		}
+		if unsafeZipPath(file.Name) {
+			return fmt.Errorf("zip contains unsafe path %q", file.Name)
+		}
+		target := filepath.Join(cleanDest, file.Name)
+		absTarget, err := filepath.Abs(target)
+		if err != nil {
+			return err
+		}
+		if absTarget != cleanDest && !strings.HasPrefix(absTarget, cleanDest+string(os.PathSeparator)) {
+			return fmt.Errorf("zip path escapes destination %q", file.Name)
+		}
+		if file.FileInfo().IsDir() {
+			if err := os.MkdirAll(absTarget, 0o755); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(absTarget), 0o755); err != nil {
+			return err
+		}
+		src, err := file.Open()
+		if err != nil {
+			return err
+		}
+		dst, err := os.OpenFile(absTarget, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, file.FileInfo().Mode().Perm())
+		if err != nil {
+			src.Close()
+			return err
+		}
+		_, copyErr := io.Copy(dst, src)
+		closeSrcErr := src.Close()
+		closeDstErr := dst.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		if closeSrcErr != nil {
+			return closeSrcErr
+		}
+		if closeDstErr != nil {
+			return closeDstErr
+		}
+	}
+	return nil
+}
+
+func unsafeZipPath(name string) bool {
+	if filepath.IsAbs(name) {
+		return true
+	}
+	for _, part := range strings.Split(filepath.Clean(name), string(os.PathSeparator)) {
+		if part == ".." {
+			return true
+		}
+	}
+	return false
+}
+
+func extractionCommand(ctx context.Context, archivePath, destDir string) (*exec.Cmd, error) {
+	switch strings.ToLower(filepath.Ext(archivePath)) {
+	case ".zip":
+		return nil, fmt.Errorf("zip extraction is handled internally")
+	case ".rar":
+		if path, err := exec.LookPath("unrar"); err == nil {
+			return exec.CommandContext(ctx, path, "x", "-o+", archivePath, destDir+string(os.PathSeparator)), nil
+		}
+		if path, err := exec.LookPath("7z"); err == nil {
+			return exec.CommandContext(ctx, path, "x", "-y", "-o"+destDir, archivePath), nil
+		}
+		return nil, fmt.Errorf("extract rar requires 'unrar' or '7z' command in PATH")
+	case ".7z":
+		path, err := exec.LookPath("7z")
+		if err != nil {
+			return nil, fmt.Errorf("extract 7z requires '7z' command in PATH")
+		}
+		return exec.CommandContext(ctx, path, "x", "-y", "-o"+destDir, archivePath), nil
+	default:
+		return nil, fmt.Errorf("unsupported archive type: %s", filepath.Ext(archivePath))
+	}
 }
 
 func (m *Manager) copyWithProgress(ctx context.Context, writer io.Writer, reader io.Reader, job Job, total int64) error {
@@ -315,13 +542,17 @@ func jobFilename(job Job) string {
 	if name == "" {
 		return ""
 	}
-	suffix := job.ID
-	if len(suffix) > 12 {
-		suffix = suffix[:12]
-	}
+	suffix := shortJobID(job.ID)
 	ext := filepath.Ext(name)
 	base := strings.TrimSuffix(name, ext)
 	return strings.Trim(base+"-"+suffix+ext, " .-")
+}
+
+func shortJobID(id string) string {
+	if len(id) > 12 {
+		return id[:12]
+	}
+	return id
 }
 
 func readSnippet(reader io.Reader) string {

@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"strconv"
 )
 
@@ -24,12 +25,15 @@ type Config struct {
 	ChomikujMobileURL   string
 	DownloadEnabled     bool
 	DownloadOutputDir   string
+	DownloadArchiveDir  string
+	DownloadFailedDir   string
 	DownloadTempDir     string
 	DownloadConcurrency int
 	DownloadMaxRetries  int
 	DownloadTimeout     int
 	DownloadUserAgent   string
 	DownloadProgressLog int
+	DownloadExtract     bool
 	LogFormat           string
 	LogColor            string
 	NoBanner            bool
@@ -56,6 +60,14 @@ func Load() Config {
 	downloadOutputDir := os.Getenv("DOWNLOAD_OUTPUT_DIR")
 	if downloadOutputDir == "" {
 		downloadOutputDir = "/tmp/chomikarr-downloads/complete"
+	}
+	downloadArchiveDir := os.Getenv("DOWNLOAD_ARCHIVE_DIR")
+	if downloadArchiveDir == "" {
+		downloadArchiveDir = filepath.Clean(filepath.Join(downloadOutputDir, "..", "archives"))
+	}
+	downloadFailedDir := os.Getenv("DOWNLOAD_FAILED_DIR")
+	if downloadFailedDir == "" {
+		downloadFailedDir = filepath.Clean(filepath.Join(downloadOutputDir, "..", "failed"))
 	}
 	downloadTempDir := os.Getenv("DOWNLOAD_TEMP_DIR")
 	if downloadTempDir == "" {
@@ -87,12 +99,15 @@ func Load() Config {
 		ChomikujMobileURL:   os.Getenv("CHOMIKUJ_MOBILE_URL"),
 		DownloadEnabled:     boolEnv("DOWNLOAD_ENABLED"),
 		DownloadOutputDir:   downloadOutputDir,
+		DownloadArchiveDir:  downloadArchiveDir,
+		DownloadFailedDir:   downloadFailedDir,
 		DownloadTempDir:     downloadTempDir,
 		DownloadConcurrency: intEnv("DOWNLOAD_CONCURRENCY", 1),
 		DownloadMaxRetries:  intEnv("DOWNLOAD_MAX_RETRIES", 3),
 		DownloadTimeout:     intEnv("DOWNLOAD_TIMEOUT_SECONDS", 300),
 		DownloadUserAgent:   downloadUserAgent,
 		DownloadProgressLog: intEnv("DOWNLOAD_PROGRESS_LOG_SECONDS", 10),
+		DownloadExtract:     boolEnv("DOWNLOAD_EXTRACT_ARCHIVES"),
 		LogFormat:           logFormat,
 		LogColor:            logColor,
 		NoBanner:            boolEnv("CHOMIKARR_NO_BANNER"),

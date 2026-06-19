@@ -282,3 +282,55 @@ func TestSearchFallsBackToLowerSizeWhenNoResults(t *testing.T) {
 		t.Fatalf("expected fallback result, got %d", len(results))
 	}
 }
+
+func TestSearchMusicUsesNoTypeFilterAndSizeFallback(t *testing.T) {
+	postedTypes := make([]string, 0)
+	postedSizes := make([]string, 0)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/action/SearchFiles":
+			_, _ = w.Write([]byte(`<input name="__RequestVerificationToken" type="hidden" value="token123">`))
+		case r.Method == http.MethodPost && r.URL.Path == "/action/SearchFiles":
+			if err := r.ParseForm(); err != nil {
+				t.Fatalf("parse form: %v", err)
+			}
+			fileType := r.Form.Get("FileType")
+			sizeFrom := r.Form.Get("SizeFrom")
+			if len(postedTypes) == 0 || postedTypes[len(postedTypes)-1] != fileType {
+				postedTypes = append(postedTypes, fileType)
+			}
+			postedSizes = append(postedSizes, sizeFrom)
+			if fileType != "" {
+				t.Fatalf("expected empty FileType, got %q", fileType)
+			}
+			if sizeFrom != "300" {
+				_, _ = w.Write([]byte(`<div id="searchResultsContainer"></div>`))
+				return
+			}
+			_, _ = w.Write([]byte(`<div id="searchResultsContainer"><div class="fileItemContainer"><div class="fileinfo"><li><span>400 MB</span></li></div><div class="filename"><h3><a class="downloadAction" href="/u/Album,1.rar(audio)">Album.rar</a></h3></div></div><div class="fileItemContainer"><div class="fileinfo"><li><span>600 MB</span></li></div><div class="filename"><h3><a class="downloadAction" href="/u/VideoAlbum,2.mkv(video)">VideoAlbum.mkv</a></h3></div></div></div>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	results, err := client.SearchMusic(context.Background(), "Artist Album")
+	if err != nil {
+		t.Fatalf("SearchMusic returned error: %v", err)
+	}
+	if !reflect.DeepEqual(postedTypes, []string{""}) {
+		t.Fatalf("posted FileType values = %#v", postedTypes)
+	}
+	if !reflect.DeepEqual(postedSizes, []string{"500", "400", "300"}) {
+		t.Fatalf("posted SizeFrom values = %#v", postedSizes)
+	}
+	if len(results) != 2 {
+		t.Fatalf("expected 2 music results, got %#v", results)
+	}
+	if results[0].Title != "VideoAlbum.mkv" || results[1].Title != "Album.rar" {
+		t.Fatalf("unexpected unfiltered/sorted results %#v", results)
+	}
+}

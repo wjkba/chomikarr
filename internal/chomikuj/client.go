@@ -68,28 +68,53 @@ func (c *Client) Login(ctx context.Context, login, password string) error {
 
 func (c *Client) Search(ctx context.Context, query, year string) ([]Result, error) {
 	searchQuery := strings.TrimSpace(strings.Join([]string{query, year}, " "))
+	return c.search(ctx, searchQuery, []string{"video"}, nil, searchSizeFromFallbacksMB)
+}
+
+func (c *Client) SearchMusic(ctx context.Context, query string) ([]Result, error) {
+	return c.search(ctx, strings.TrimSpace(query), []string{""}, nil, searchMusicSizeFromFallbacksMB)
+}
+
+func (c *Client) search(ctx context.Context, searchQuery string, fileTypes []string, filter func(Result) bool, sizeFallbacks []int) ([]Result, error) {
 	token, err := c.fetchSearchToken(ctx)
 	if err != nil {
 		return nil, err
 	}
+	seenURLs := make(map[string]struct{})
+	seenFiles := make(map[string]struct{})
+	allResults := make([]Result, 0)
 
-	for _, sizeFrom := range searchSizeFromFallbacksMB {
-		results, err := c.searchWithMinimumSize(ctx, token, searchQuery, sizeFrom)
-		if err != nil {
-			return nil, err
-		}
-		if len(results) > 0 {
-			sort.SliceStable(results, func(i, j int) bool {
-				return results[i].Size > results[j].Size
-			})
-			return results, nil
+	for _, fileType := range fileTypes {
+		for _, sizeFrom := range sizeFallbacks {
+			results, err := c.searchWithMinimumSize(ctx, token, searchQuery, fileType, sizeFrom)
+			if err != nil {
+				return nil, err
+			}
+			for _, result := range results {
+				if filter != nil && !filter(result) {
+					continue
+				}
+				if _, ok := seenURLs[result.URL]; ok {
+					continue
+				}
+				fileKey := duplicateFileKey(result.Title, result.Size)
+				if _, ok := seenFiles[fileKey]; ok {
+					continue
+				}
+				seenURLs[result.URL] = struct{}{}
+				seenFiles[fileKey] = struct{}{}
+				allResults = append(allResults, result)
+			}
+			if len(allResults) > 0 {
+				break
+			}
 		}
 	}
-
-	return []Result{}, nil
+	sort.SliceStable(allResults, func(i, j int) bool { return allResults[i].Size > allResults[j].Size })
+	return allResults, nil
 }
 
-func (c *Client) searchWithMinimumSize(ctx context.Context, token, searchQuery string, sizeFromMB int) ([]Result, error) {
+func (c *Client) searchWithMinimumSize(ctx context.Context, token, searchQuery, fileType string, sizeFromMB int) ([]Result, error) {
 	seenURLs := make(map[string]struct{})
 	seenFiles := make(map[string]struct{})
 	results := make([]Result, 0)
@@ -104,7 +129,7 @@ func (c *Client) searchWithMinimumSize(ctx context.Context, token, searchQuery s
 		}
 		visitedPages[page] = struct{}{}
 
-		body, err := c.postSearchFiles(ctx, token, searchQuery, sizeFromMB, page)
+		body, err := c.postSearchFiles(ctx, token, searchQuery, fileType, sizeFromMB, page)
 		if err != nil {
 			return nil, err
 		}
@@ -143,13 +168,13 @@ func (c *Client) searchWithMinimumSize(ctx context.Context, token, searchQuery s
 	return results, nil
 }
 
-func (c *Client) postSearchFiles(ctx context.Context, token, searchQuery string, sizeFromMB, page int) ([]byte, error) {
+func (c *Client) postSearchFiles(ctx context.Context, token, searchQuery, fileType string, sizeFromMB, page int) ([]byte, error) {
 
 	form := url.Values{}
 	form.Set("__RequestVerificationToken", token)
 	form.Set("IsGallery", "False")
 	form.Set("FileName", searchQuery)
-	form.Set("FileType", "video")
+	form.Set("FileType", fileType)
 	form.Set("SizeFrom", strconv.Itoa(sizeFromMB))
 	form.Set("SizeTo", "0")
 	form.Set("Extension", "")
@@ -347,3 +372,5 @@ const userAgent = "chomikuj-torznab/0.1"
 const maxSearchPages = 5
 
 var searchSizeFromFallbacksMB = []int{3000, 1500, 700, 0}
+
+var searchMusicSizeFromFallbacksMB = []int{500, 400, 300}

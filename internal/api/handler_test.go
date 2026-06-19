@@ -18,17 +18,25 @@ import (
 )
 
 type fakeSearcher struct {
-	results []chomikuj.Result
-	err     error
-	query   string
-	year    string
-	calls   int
+	results    []chomikuj.Result
+	err        error
+	query      string
+	year       string
+	calls      int
+	musicQuery string
+	musicCalls int
 }
 
 func (f *fakeSearcher) Search(_ context.Context, query, year string) ([]chomikuj.Result, error) {
 	f.calls++
 	f.query = query
 	f.year = year
+	return f.results, f.err
+}
+
+func (f *fakeSearcher) SearchMusic(_ context.Context, query string) ([]chomikuj.Result, error) {
+	f.musicCalls++
+	f.musicQuery = query
 	return f.results, f.err
 }
 
@@ -196,6 +204,123 @@ func TestHandlerReturnsSearchRSS(t *testing.T) {
 		if strings.Contains(body, unexpected) {
 			t.Fatalf("expected body not to contain %q, got:\n%s", unexpected, body)
 		}
+	}
+}
+
+func TestHandlerMusicSearchBuildsQueryFromArtistAlbum(t *testing.T) {
+	searcher := &fakeSearcher{results: []chomikuj.Result{{Title: "Artist - Album.zip(audio)", URL: "https://chomikuj.pl/file.zip(audio)", Size: 123}}}
+	handler := NewHandlerWithGrab("secret", searcher, nil, grab.NewStore(t.TempDir()), "http://chomikarr.local:8080")
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api?t=music&artist=Artist&album=Album&apikey=secret", nil)
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, recorder.Code)
+	}
+	if searcher.musicQuery != "Artist Album" || searcher.musicCalls != 1 || searcher.calls != 0 {
+		t.Fatalf("unexpected music/search calls: music=%d query=%q search=%d", searcher.musicCalls, searcher.musicQuery, searcher.calls)
+	}
+	body := recorder.Body.String()
+	for _, expected := range []string{`<title>Artist - Album</title>`, `newznab:attr name="category" value="3000"`} {
+		if !strings.Contains(body, expected) {
+			t.Fatalf("expected body to contain %q, got:\n%s", expected, body)
+		}
+	}
+	if strings.Contains(body, "1080p") || strings.Contains(body, " DVD") {
+		t.Fatalf("music RSS should not include video quality:\n%s", body)
+	}
+}
+
+func TestHandlerReturnsSyntheticMusicResultForLidarrTest(t *testing.T) {
+	searcher := &fakeSearcher{}
+	handler := NewHandler("secret", searcher)
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api?t=music&apikey=secret&limit=100&offset=0", nil)
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, recorder.Code)
+	}
+	if searcher.calls != 0 {
+		t.Fatalf("expected no search for Lidarr test, got %d", searcher.calls)
+	}
+	if body := recorder.Body.String(); !strings.Contains(body, `<title>Chomikarr Test Artist - Test Album</title>`) || !strings.Contains(body, `value="3000"`) {
+		t.Fatalf("unexpected synthetic music RSS:\n%s", body)
+	}
+}
+
+func TestHandlerSearchWithMusicCategoryRoutesToMusicSearch(t *testing.T) {
+	searcher := &fakeSearcher{results: []chomikuj.Result{{Title: "Artist - Album.zip", URL: "https://chomikuj.pl/file.zip", Size: 500 * 1024 * 1024}}}
+	handler := NewHandlerWithGrab("secret", searcher, nil, grab.NewStore(t.TempDir()), "http://chomikarr.local:8080")
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api?t=search&cat=3000,3010,3030,3040&extended=1&apikey=secret&offset=0&limit=100&q=Artist+Album", nil)
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, recorder.Code)
+	}
+	if searcher.musicCalls != 1 || searcher.calls != 0 {
+		t.Fatalf("expected music search called once and movie search not called, got music=%d search=%d", searcher.musicCalls, searcher.calls)
+	}
+	if searcher.musicQuery != "Artist Album" {
+		t.Fatalf("expected music query %q, got %q", "Artist Album", searcher.musicQuery)
+	}
+	if body := recorder.Body.String(); !strings.Contains(body, `value="3000"`) {
+		t.Fatalf("expected music category 3000 in response, got:\n%s", body)
+	}
+}
+
+func TestHandlerSearchWithMovieCategoryRoutesToSearch(t *testing.T) {
+	searcher := &fakeSearcher{results: []chomikuj.Result{{Title: "Movie", URL: "https://chomikuj.pl/file", Size: 123}}}
+	handler := NewHandlerWithGrab("secret", searcher, nil, grab.NewStore(t.TempDir()), "http://chomikarr.local:8080")
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api?t=search&cat=2000&q=Movie&apikey=secret", nil)
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, recorder.Code)
+	}
+	if searcher.calls != 1 || searcher.musicCalls != 0 {
+		t.Fatalf("expected movie search called once and music search not called, got search=%d music=%d", searcher.calls, searcher.musicCalls)
+	}
+}
+
+func TestHandlerSearchWithNoCategoryRoutesToSearch(t *testing.T) {
+	searcher := &fakeSearcher{results: []chomikuj.Result{{Title: "Movie", URL: "https://chomikuj.pl/file", Size: 123}}}
+	handler := NewHandlerWithGrab("secret", searcher, nil, grab.NewStore(t.TempDir()), "http://chomikarr.local:8080")
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api?t=search&q=Movie&apikey=secret", nil)
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, recorder.Code)
+	}
+	if searcher.calls != 1 || searcher.musicCalls != 0 {
+		t.Fatalf("expected movie search called once and music search not called, got search=%d music=%d", searcher.calls, searcher.musicCalls)
+	}
+}
+
+func TestHandlerSearchWithMusicCategoryEmptyQueryReturnsMusicTestResult(t *testing.T) {
+	searcher := &fakeSearcher{}
+	handler := NewHandler("secret", searcher)
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api?t=search&cat=3000&apikey=secret&limit=100&offset=0", nil)
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, recorder.Code)
+	}
+	if searcher.calls != 0 || searcher.musicCalls != 0 {
+		t.Fatalf("expected no search calls for test request, got search=%d music=%d", searcher.calls, searcher.musicCalls)
+	}
+	if body := recorder.Body.String(); !strings.Contains(body, `<title>Chomikarr Test Artist - Test Album`) || !strings.Contains(body, `value="3000"`) {
+		t.Fatalf("expected music test result with category 3000, got:\n%s", body)
 	}
 }
 
