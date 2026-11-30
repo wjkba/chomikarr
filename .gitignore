@@ -1,2 +1,5 @@
 .env
 .slim/deepwork/
+
+# zbudowana binarka (go build -o chomikarr ./cmd/server)
+/chomikarr
